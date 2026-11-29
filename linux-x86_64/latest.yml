@@ -1,60 +1,50 @@
-version: 0.0.4
+version: 0.0.5
 files:
-  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.4/RobinDone-0.0.4-linux-x86_64.AppImage
-    sha512: GKAohkHZJtRRnodqLHMwplA6/3Bb714WkdnRrHmw7iGnZ2MpDhJG46StOmF607ih9lb+puAPPOXOcmJlAk4WbA==
-    size: 311783312
-    blockMapSize: 323492
-  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.4/RobinDone-0.0.4-linux-amd64.deb
-    sha512: YsxZKV7M0dUJUYM/+U51XLCW5YE5tQ0SCB1I/2o0ZnxPqhKdGX27tc0z+1lpMm5KSnuKm6vpuRlHQq8L2L28AQ==
-    size: 285380888
-  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.4/RobinDone-0.0.4-linux-x86_64.rpm
-    sha512: hsjQPi7ruOLOOS11F6UUVWQCMfOZ2Ehe0o5LqlC+i95ahG4IA6PGAsUmV5d+nJpjEQ8lAzR5+DSkFKKNRBssiA==
-    size: 239744181
-  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.4/RobinDone-0.0.4-linux-x64.pkg.tar.zst
-    sha512: ziM+5Pxz1i6enr9DmTL02AFMFT4uJSquQ+uMiUMZrNact8SRaLM4oa2e++//WsLv9ORDlCTCEjJkVjQN9UZ9gw==
-    size: 255811304
-path: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.4/RobinDone-0.0.4-linux-x86_64.AppImage
-sha512: GKAohkHZJtRRnodqLHMwplA6/3Bb714WkdnRrHmw7iGnZ2MpDhJG46StOmF607ih9lb+puAPPOXOcmJlAk4WbA==
-releaseDate: '2026-11-28T16:13:46.316Z'
+  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x86_64.AppImage
+    sha512: wkE2bD6hzFwBeJs6f5w0UP4L89jVcRGGAWfnp2OgW3ajF0OKSOe2YwH/pDLajCUBOofoe5U3Z9XABkE+y0+N8g==
+    size: 322731540
+    blockMapSize: 335400
+  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-amd64.deb
+    sha512: 9E5ZAACRKqGL+N5oYEaWXbvZZK3IsbTZv3i5EQ5AGTWvgockDEMO1Zv34bP393KXMGl1bw1h4F590N1gEN1VgA==
+    size: 298031400
+  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x86_64.rpm
+    sha512: RlOrKGfJnMQsFZ0qV3s45LKKvFKMaT6fJCl8c9hARhzOEZzOsUZz275Ho6V4cTK2lbWWkhI9Ne311dOA/ntxfw==
+    size: 247443059
+  - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x64.pkg.tar.zst
+    sha512: ygm6aQkJjgW1zJCu+eMJrf+rr5clRVXD0IHmixaaIlzX2irXJsl4U9hCfgrDE7YOQZg5KIk70TMhbsvXPiAutQ==
+    size: 266378308
+path: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x86_64.AppImage
+sha512: wkE2bD6hzFwBeJs6f5w0UP4L89jVcRGGAWfnp2OgW3ajF0OKSOe2YwH/pDLajCUBOofoe5U3Z9XABkE+y0+N8g==
+releaseDate: '2026-11-29T11:22:20.826Z'
 
 releaseNotes: |-
-  # v0.0.4 更新说明
+  # v0.0.5 更新说明
 
-  > 本版本是应用更名为 **RobinDone（知更鸟搞定了）** 后的第一个版本。知更鸟吉祥物与产品定位不变——
-  > 通用型常驻自动化 Harness：多智能体 + 触发器、事件驱动、项目全天候运转。
-  >
-  > **本次发布包含强制更新**：v0.0.1–v0.0.3 的存量安装会引导升级到本版本。
+  > 本版本带来两大新能力：手机在同一局域网内**直连电脑**的局域网远控，以及智能体
+  > 「待回复」的自动感知与补答机制。
 
-  ## 修复
+  ## 新功能：局域网远控（手机直连电脑）
 
-  - 修复从 v0.0.1–v0.0.3 升级后可能无法完成启动准备的问题（分别卡在「正在更新任务索引」
-    「正在更新聊天记录」）：更名过程误改了两处历史迁移的冻结内容，本版本已还原并兼容
-    更名期间产生的全部历史数据。
-    若你此前手动安装过更名初期的 v0.0.4 安装包且遇到此问题，请重新下载本安装包覆盖安装。
+  手机与电脑在同一 Wi-Fi/局域网时，无需登录、不经服务器中转，直接从手机浏览器操控本机智能体：
 
-  ## 本次更名你需要知道的
+  - 打开 设置 → 「局域网远控」开关即可常驻开启，用手机扫描二维码或打开显示的地址进入。
+  - 配对码固定、链接可收藏：把链接存到手机主屏，以后在同一局域网内一键直达。
+  - 担心链接外泄时，点「重新生成配对码」，所有旧链接立即失效。
+  - 端口可在设置中自定义；被占用时自动回退到可用端口。
+  - 手机端与桌面端同源：项目列表、会话、智能体协同均可操作。
 
-  - **应用名 RobinRun → RobinDone**，安装后的程序名、数据目录、快捷方式随之更新。首次启动新版时，
-    旧版本的全部本地数据（项目、智能体、会话、触发器、设置）会**自动搬迁**到新数据目录，无需手动操作。
-  - 知更鸟图标与产品形态完全不变。
-  - **回滚提示**：升级后如退回 v0.0.3 及更早版本，旧版本会因找不到旧数据目录而当作全新安装
-    （数据并未丢失，仍保留在 RobinDone 数据目录中，重新升级即恢复）。
+  首次连接如遇 Windows 防火墙提示，请选择「允许访问」。
 
-  ## 重要变化（影响手动配置，请留意）
+  ## 新功能：待回复队列（欠回复不再静默丢失）
 
-  - **触发器脚本 API 更名**：Python 触发器脚本中的 `robinrun.emit(...)` / `robinrun.login_failed(...)`
-    更名为 `robindone.emit(...)` / `robindone.login_failed(...)`。旧写法在新版本会直接报错，
-    请更新你已编写的触发器脚本（引擎会把调用失败置为 error-paused 并通知，改完重启脚本即可恢复）。
-  - **环境变量前缀更名**：`ROBINRUN_*` 全部更名为 `ROBINDONE_*`。常用对照：
-    - `ROBINRUN_PYTHON_RUNTIME_MIRROR` → `ROBINDONE_PYTHON_RUNTIME_MIRROR`
-    - `ROBINRUN_DATA_BASE_DIR` → `ROBINDONE_DATA_BASE_DIR`（如你设置过旧名，新版首启会自动沿用旧值，无需操作）
-    - 其余 `ROBINRUN_DESKTOP_*` 等同理加前缀替换。
-  - **深链协议更名**：`robinrun://` → `robindone://`（仅影响通过外部方式拉起协议回调的高级用法；
-    应用内功能不依赖旧协议）。
+  智能体会话因打断、网络/API 报错、限流或应用重启而中断时，如有尚未回应的请求，系统会：
+
+  - 在会话中呈现待回复事项，空闲时温和提醒（每条最多提醒 3 次，不骚扰）；
+  - 不处理也是合法选择，但需要显式销账，不留悬而未决的尾巴；
+  - 对方智能体随后定向补答时自动销账。
 
   ## 改进
 
-  - 数据迁移在启动加载屏内完成（「正在更新任务索引」），迁移期间智能体分组、worker 编制、
-    触发器注册表、会话历史与全部设置原样保留。
-  - 触发器附件、会话引用与已装插件在升级后继续可用（旧数据引用自动识别）。
-  - 仓库与发布渠道更名为 RobinDone（GitHub 仓库 hqyaimer/RobinDone，旧链接自动跳转）。
+  - 新增智能体间打断能力（InterruptAgent）：可与联系智能体（ContactAgent）成对使用，
+    打断目标会话当前轮次，避免「问了没人答」的悬挂。
+  - 忙时排队投递的消息来源标识修复：排队中的智能体消息不再被误标为用户消息。
