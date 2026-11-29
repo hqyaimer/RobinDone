@@ -9,6 +9,7 @@ import {
   type CommandType,
 } from "@robindone/shared/robindone-protocol-v4";
 import { uuidv7 } from "@robindone/shared";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 export { uuidv7 } from "@robindone/shared";
 
 const CLIENT_ID_STORAGE_KEY = "robindone-v4-client-id:v1";
@@ -66,7 +67,7 @@ export function createCommandEnvelope<T extends CommandType>(
           ...input.payload,
           sessionId:
             (input.payload as CommandPayloadMap["createSession"]).sessionId ??
-            `sess_${crypto.randomUUID()}`,
+            `sess_${secureRandomId()}`,
         }
       : input.payload;
   return {

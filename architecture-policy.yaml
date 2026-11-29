@@ -1800,3 +1800,9 @@ exceptions:
     rule: max-file-lines
     paths: [ apps/robindone-cli/packages/core/src/subagent/agent-contact.ts ]
     reason: P3 1-19 批已提交存量（2026-11-25 architecture:check --changed 首次纳入 changed 集时登记，progress.md 已知待改同步在案）；ContactAgent 的寻址归组/徽章/needReply 分级共享同一分发语境，机械拆分放到下批专门进行。
+  - id: lan-insecure-context-fallback-libs
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/lib/secureRandomId.ts
+      - packages/ui/src/lib/sha256.ts
+    reason: v0.0.5 LAN 远控真机修复（2026-11-29）的非安全上下文回退工具库——手机以 http://<LAN-IP> 访问桌面自托管页面属非安全上下文，crypto.randomUUID/crypto.subtle 不存在（真机实测：手机发送全部失败的根因），secureRandomId 用 getRandomValues 回退、sha256HexSmart 用纯 JS SHA-256 回退；packages/ui/src/lib 纯工具函数与 ui 模块其余部分同为未受管状态，接管整个 lib 目录不在本次范围内。

@@ -1,3 +1,4 @@
+import { secureRandomId } from "@/lib/secureRandomId.js";
 import type {
   RendererActionTraceAttributes,
   RendererActionTraceBatchV1,
@@ -129,7 +130,7 @@ export class RendererUserActionTelemetry implements UserActionTelemetry {
     }
 
     const active: ActiveAction = {
-      actionId: crypto.randomUUID(),
+      actionId: secureRandomId(),
       entry,
       input,
       spanId: this.randomHex(8),

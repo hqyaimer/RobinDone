@@ -6,6 +6,7 @@ import type {
   PluginUiScopeRef,
 } from "@robindone/shared/mcp-apps";
 import { buildPluginSandboxScopeId } from "@robindone/shared/mcp-apps";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 import type {
   AttachmentRef,
   ConversationInputSource,
@@ -272,6 +273,6 @@ export interface PluginUiResourceNotificationTarget {
 /** 文档查看器手动入口创建独立窗口；工具调用继续使用原有的显式 surface 路由。 */
 export function documentViewerInstance(resourceUri: string): { instanceId?: string } {
   return /^ui:\/\/(documents|pdf|presentations|spreadsheets)\/panel\.html$/.test(resourceUri)
-    ? { instanceId: crypto.randomUUID() }
+    ? { instanceId: secureRandomId() }
     : {};
 }

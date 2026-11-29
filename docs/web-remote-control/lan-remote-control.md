@@ -99,6 +99,12 @@ RobinDone 的局域网手机远控：复用上游 Web 远程控制（Relay V2）
 - `WebRemoteControlEntry.start()`：URL 带 `pair` 参数 → 进入 LAN 分支：跳过 OAuth 回调识别与 JWT 门禁，auth 适配器返回配对码；按现有流程解析 QR 参数（sid 存在 → 直接 connect）。
 - relay/token/device 客户端地址全部来自 `window.location.origin`（现有行为），天然指向桌面服务器，**传输层零改动**。
 - bootstrap / workspace-bridge-open / rpc-frame / 刷新重放链路零改动；`desktopAppVersion` 版本守卫照常。
+- **非安全上下文约束**（2026-11-29 真机定位）：页面以 `http://<LAN-IP>:<port>` 访问属非安全
+  上下文——`crypto.randomUUID` / `crypto.subtle` 不存在（127.0.0.1 是 Chromium 认定的可信
+  来源，所以电脑浏览器直连一切正常，手机/局域网 IP 必挂）。UI 包全部随机 ID 统一走
+  `@/lib/secureRandomId`（getRandomValues 回退）、SHA-256 摘要统一走 `@/lib/sha256`
+  （`sha256HexSmart`：subtle 可用优先，否则纯 JS 实现，结果一致）；**新代码不得裸调
+  `crypto.randomUUID` / `crypto.subtle`**。
 
 ## 6. 随包构建与打包
 

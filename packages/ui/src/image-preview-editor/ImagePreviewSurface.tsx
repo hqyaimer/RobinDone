@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from "react";
 import { MinusIcon, PlusIcon } from "lucide-react";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import { toast } from "@/components/ui/toast.js";
@@ -199,7 +200,7 @@ export function ImagePreviewSurface({
     if (tool === "text") {
       if (textDraft?.text?.trim()) commit([...history.present, textDraft]);
       setTextDraft({
-        id: crypto.randomUUID(),
+        id: secureRandomId(),
         tool: "text",
         color,
         width: Math.max(2, 4 / fit),
@@ -220,7 +221,7 @@ export function ImagePreviewSurface({
       return;
     }
     const mark: Annotation = {
-      id: crypto.randomUUID(),
+      id: secureRandomId(),
       tool,
       color,
       width: Math.max(2, 3 / fit),

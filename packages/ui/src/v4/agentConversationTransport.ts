@@ -1,6 +1,7 @@
 import type { SessionLifecycleSnapshot } from "@robindone/shared";
 import { sendWithConversationDelayE2E } from "@/v4/conversationTransportDelayE2E.js";
 import { getLocalTtftObserver } from "@/v4/telemetry/local-ttft/contract.js";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 import { calibrateLocalTtftClock, localTtftNow } from "@robindone/shared";
 /* oxlint-disable eslint(max-lines) -- transport 将上传、分块读取和 runtime 生命周期保持在同一 host 边界。 */
 // ConversationTransport 的 desktop/host 实现：桥到 IRobinDoneAgentService 的 v4 转发面
@@ -111,7 +112,7 @@ export function createAgentConversationTransport(
     calibrationFlight = agentService
       .queryConversationCommandsV4({
         ...workspace,
-        commands: [{ sessionId: null, commandId: `ttft-clock-${crypto.randomUUID()}` }],
+        commands: [{ sessionId: null, commandId: `ttft-clock-${secureRandomId()}` }],
         clock: true,
       })
       .then((result) => {

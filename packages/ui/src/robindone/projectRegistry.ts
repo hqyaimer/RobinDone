@@ -1,4 +1,5 @@
 import type { RobinDoneProjectEntry } from "@robindone/shared";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 
 /**
  * RobinDone 项目注册表（AppSettings.robindoneProjects）的纯函数操作集。
@@ -36,7 +37,7 @@ export function upsertRobindoneProjectEntry(
   return [
     ...list,
     {
-      id: crypto.randomUUID(),
+      id: secureRandomId(),
       name: name ?? basenameOf(path),
       path,
       createdAt: now,

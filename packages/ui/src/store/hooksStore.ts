@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 import type { Hook, HookConfig } from "@robindone/shared";
 import type { IHooksService } from "@robindone/services";
 import { getWorkspaceKey } from "@/lib/workspaceKey.js";
@@ -89,7 +90,7 @@ function isEditableHook(hook: Hook): boolean {
 
 function hookFromConfig(config: HookConfig, workspacePath: string): Hook {
   return {
-    id: `hook-${crypto.randomUUID()}`,
+    id: `hook-${secureRandomId()}`,
     event: config.event,
     matcher: config.matcher,
     type: config.type,
@@ -317,7 +318,7 @@ export const useHooksStore = create<HooksStoreState>((set, get) => ({
       throw new Error("Hook is not importable");
     const imported: Hook = {
       ...source,
-      id: `hook-${crypto.randomUUID()}`,
+      id: `hook-${secureRandomId()}`,
       enabled: true,
       location: buildRobinDoneHookLocation(workspacePath, source.location?.scope ?? "user"),
     };

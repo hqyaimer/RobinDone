@@ -1,4 +1,5 @@
 import { mergeLocalTtftFacts } from "@/v4/telemetry/local-ttft/localTtftFacts.js";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 import {
   buildLocalTtftRecord,
   type LocalTtftPending as Pending,
@@ -61,7 +62,7 @@ export class LocalTtftObserver {
     if (this.readForeground) this.visibility(this.readForeground());
     const context: LocalTtftContext = {
       version: 1,
-      observationId: crypto.randomUUID(),
+      observationId: secureRandomId(),
       ...(this.localOnly ? { localOnly: true as const } : {}),
     };
     const now = this.now();

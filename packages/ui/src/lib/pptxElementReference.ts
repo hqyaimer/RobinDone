@@ -1,4 +1,5 @@
 import type { PresentationPageElement } from "@/presentation/types.js";
+import { sha256HexSmart } from "@/lib/sha256.js";
 
 export const PPTX_ELEMENT_REFERENCE_ADD_TO_CHAT_EVENT =
   "robindone:pptx-element-reference-add-to-chat";
@@ -144,11 +145,7 @@ export function createPptxElementReferenceId() {
 
 export async function sha256Fingerprint(value: ArrayBuffer | string): Promise<string> {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-  const hex = [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  return `sha256:${hex}`;
+  return `sha256:${await sha256HexSmart(bytes)}`;
 }
 
 export async function createPptxElementReference(options: {

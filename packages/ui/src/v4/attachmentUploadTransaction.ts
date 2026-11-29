@@ -1,4 +1,5 @@
 import { BufferWriter, serialize } from "@robindone/rpc";
+import { sha256HexSmart } from "@/lib/sha256.js";
 import { ServiceChannels } from "@robindone/shared";
 import {
   PROTOCOL_V4_LIMITS,
@@ -89,13 +90,8 @@ function encodeBase64(bytes: Uint8Array): string {
 }
 
 async function checksum(bytes: Uint8Array): Promise<string> {
-  if (!globalThis.crypto?.subtle) throw new Error("fault.attachment.checksumUnavailable");
-  // WebCrypto 的 BufferSource 要求 ArrayBuffer；复制也避免调用期间底层 view 被复用。
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", Uint8Array.from(bytes).buffer);
-  const hex = [...new Uint8Array(digest)]
-    .map((value) => value.toString(16).padStart(2, "0"))
-    .join("");
-  return `sha256:${hex}`;
+  // 非安全上下文（手机局域网页面）没有 crypto.subtle，走 sha256HexSmart 的纯 JS 回退。
+  return `sha256:${await sha256HexSmart(bytes)}`;
 }
 
 function createUploadId(): string {

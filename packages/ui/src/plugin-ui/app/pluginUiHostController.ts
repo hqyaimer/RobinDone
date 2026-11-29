@@ -1,4 +1,5 @@
 import { createPluginUiSampling } from "./pluginUiSampling.js";
+import { secureRandomId } from "@/lib/secureRandomId.js";
 import type { CallToolResult, Transport } from "@modelcontextprotocol/client";
 import type {
   McpUiAppCapabilities,
@@ -59,7 +60,7 @@ export function createPluginUiHostController(
   // 进行中的页面工具调用 id，dispose 时逐个取消到 agent。
   const activeCalls = new Set<string>();
   let unregisterNotifications: (() => void) | null = null;
-  const createCallId = deps.createCallId ?? (() => crypto.randomUUID());
+  const createCallId = deps.createCallId ?? (() => secureRandomId());
   const setTimer =
     deps.setTimer ??
     ((callback: () => void, ms: number) => {
