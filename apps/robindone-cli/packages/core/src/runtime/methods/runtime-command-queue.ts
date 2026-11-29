@@ -33,6 +33,7 @@ import { executeTargetContinuationCommand } from "./target.js";
 import { runActiveTargetContinuationLoop } from "./target-continuation-loop.js";
 import { isStaleBranchRuntimeCommand } from "./runtime-command-generation.js";
 import { noteWorkflowReminderCommandStarted } from "./dynamic-workflow-blocked-reminder.js";
+import { notePendingReplyCommandStarted } from "./pending-reply-reminder.js";
 import type {
   AcquireForegroundPromotionLeaseResult,
   ActiveForegroundExecutionState,
@@ -77,6 +78,8 @@ export async function drainRuntimeCommandQueue(this: AgentRuntimeInternal): Prom
       const firstCommand = commands[0];
       if (!firstCommand) continue;
       noteWorkflowReminderCommandStarted(this, firstCommand);
+      // 待回复提醒钟（2026-11-29）：任何一轮开始都停钟——空闲时长归零，轮结束后由空闲沿重起。
+      notePendingReplyCommandStarted(this);
       if (firstCommand.mode === "task-notification") {
         const notificationCommands = commands.filter(
           (command): command is TaskNotificationRuntimeCommand =>
@@ -104,7 +107,12 @@ export async function drainRuntimeCommandQueue(this: AgentRuntimeInternal): Prom
   }
   // 空闲沿：队列排空，且没有任何在跑 / 排着 / 预留的回合（持着晋升租约、或 prompt 已预留未入队时不算，
   // 那一轮自己排空时会再走到这里）。「run 还欠着决定」的提醒钟从这里起算。
-  if (!hasActiveOrQueuedTurnWork.call(this)) this.workflowBlockedReminder?.sessionIdle();
+  if (!hasActiveOrQueuedTurnWork.call(this)) {
+    this.workflowBlockedReminder?.sessionIdle();
+    // 待回复提醒钟（2026-11-29 specs/pending-reply-queue.md）：同一空闲沿起算——
+    // 全新义务立即注入提醒，重提醒按节律；护栏（每条记录上限）在台账侧。
+    this.pendingReplyReminder?.sessionIdle();
+  }
 }
 
 function dequeueNextRunnableBatch(this: AgentRuntimeInternal): readonly RuntimeCommand[] {
@@ -262,6 +270,8 @@ async function runRuntimeCommand(
           synthetic: {
             text: agentContactTakeoverReply(contactDisplayName),
             receiverDisplayName: contactDisplayName,
+            // 2026-11-29 待回复台账：接管解约的欠回复生成 pending 记录（空闲提醒 + 动态区块感知）。
+            reason: "takeover",
           },
         });
       }

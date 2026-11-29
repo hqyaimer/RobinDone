@@ -133,6 +133,10 @@ import type { AgentRuntimeInternal } from "./internal.js";
 import { InMemoryRuntimeTaskRegistry, type RuntimeTaskRegistry } from "../runtime-task/registry.js";
 import type { WorkflowBlockedReminderClock } from "../runtime-task/workflow-blocked-reminder.js";
 import { createWorkflowBlockedReminder } from "./methods/dynamic-workflow-blocked-reminder.js";
+import {
+  createPendingReplyReminder,
+  type PendingReplyReminderClock,
+} from "./methods/pending-reply-reminder.js";
 import { createMemoryRecallState } from "../memory/recall/index.js";
 import type { MemoryRecallState } from "../memory/recall/index.js";
 import type { ChildClientPortsContext, ClientFacingPorts } from "./helpers/child-client-ports.js";
@@ -148,7 +152,8 @@ import {
   createWorkerAgentContactPort,
   isAgentContactMainRuntime,
 } from "../subagent/agent-contact.js";
-import type { AgentContactPort } from "@robindone/contracts";
+import type { AgentContactPort, AgentSessionControlPort } from "@robindone/contracts";
+import type { PendingReplyLedger } from "../subagent/pending-reply.js";
 import { RuntimeTelemetryFacade } from "../telemetry/runtime-telemetry.js";
 import type { WorkspaceHookRuntimeAdmissionPort } from "../hooks/workspace-hook-runtime-admission.js";
 import { disposeNodeReplSession } from "../tool/handlers/node-repl.js";
@@ -237,6 +242,10 @@ export class AgentRuntime {
   private ownsAgentContactRegistry: boolean;
   /** agent 消息端口：master 主会话自建；worker_child 由装配注入 deps。 */
   private agentContactPort?: AgentContactPort;
+  /** agent 会话打断端口（2026-11-29 InterruptAgent）：主会话形态持有；工具注册门。 */
+  private agentSessionControlPort?: AgentSessionControlPort;
+  /** 待回复台账（2026-11-29）：workspace 共享实例经 deps 注入；工具注册门 + 端口销账钩子 + 提醒钟数据源。 */
+  private pendingReplyLedger?: PendingReplyLedger;
   /**
    * 触发器专属会话说明（2026-11-19 验收裁决）：首个触发器投递轮（automationId=trg-*）
    * 到达时读盘缓存 README.md，会话级 sticky——之后每轮系统提示词都携带（压缩后仍在），
@@ -262,6 +271,8 @@ export class AgentRuntime {
   private runtimeTaskRegistry: RuntimeTaskRegistry;
   // 「run 还欠着决定、主代理闲着」的提醒钟；由命令队列的忙 / 闲沿驱动，beginShutdown 停掉。
   private workflowBlockedReminder: WorkflowBlockedReminderClock;
+  // 待回复提醒钟（2026-11-29 specs/pending-reply-queue.md）：台账在场才建；同一对忙/闲沿驱动。
+  private pendingReplyReminder?: PendingReplyReminderClock;
   private branchGeneration = 0;
   private artifactStore?: ToolArtifactStorePort;
   private executionPort?: ExecutionPort;
@@ -417,6 +428,7 @@ export class AgentRuntime {
                 this.config.workerIdentity.workerName ?? this.config.workerIdentity.workerId,
               dispatch: agentContactDispatch,
               contacts: this.agentContactRegistry,
+              pendingReplyLedger: this.pendingReplyLedger,
               logger: this.logger,
             })
           : createMasterAgentContactPort({
@@ -424,6 +436,7 @@ export class AgentRuntime {
               rootTraceContext: this.rootTraceContext,
               dispatch: agentContactDispatch,
               contacts: this.agentContactRegistry,
+              pendingReplyLedger: this.pendingReplyLedger,
               logger: this.logger,
               // 2026-11-22 实测修复：needReply 登记的接收方显示名按名册解析（裸 wkr-id
               // 会沿回复注入链变成 master 会话里的「工作者-wkr-xxxx」徽章）；miss 时经
@@ -437,6 +450,19 @@ export class AgentRuntime {
               reloadAgentDefinitions: (input) => this.prepareAgentDefinitions(input),
             })
         : undefined);
+    // agent 会话打断端口（2026-11-29 InterruptAgent 配套工具）：bootstrap 与投递通道
+    // 同点注入（全会话面），但只在主会话形态持有——一次性 subagent 无常驻身份、只向
+    // 创建者汇报，无打断他人会话的工具面（与 agentContactPort 的自建门同判定）。
+    this.agentSessionControlPort = isAgentContactMainRuntime(this.config.taskType)
+      ? deps.agentSessionControlPort
+      : undefined;
+    // 待回复台账（2026-11-29 specs/pending-reply-queue.md）：workspace 共享实例经 deps
+    // 注入（bootstrap agentContactState 装配点），master/worker 会话同权读写各自切片；
+    // 独立 CLI 缺席 = 无台账（无提醒、无记录，登记表结算语义不受影响）。
+    this.pendingReplyLedger = deps.pendingReplyLedger;
+    // 待回复提醒钟（2026-11-29）：必须在台账赋值之后创建——钟的 host 回调按当前台账
+    // 有无即时判门（缺席即不建，命令队列的忙/闲沿与会话关闭停钟都读同一个字段）。
+    this.pendingReplyReminder = createPendingReplyReminder(runtime);
     // 必须先于工具装配：registerRuntimeBuiltInTools 的灰度门读的就是这个状态。
     this.dynamicWorkflowToolsActivated = resolveInitialDynamicWorkflowToolsActivated(this.config);
     const tooling = initializeRuntimeTooling(runtime, deps, sessionId);
@@ -522,6 +548,8 @@ export class AgentRuntime {
           synthetic: {
             text: agentContactSessionClosedReply(contactDisplayName),
             receiverDisplayName: contactDisplayName,
+            // 2026-11-29 待回复台账：会话关闭 = 死信（接收方已亡，永不回复），不生成欠回复提醒。
+            reason: "session_closed",
           },
         });
       }
@@ -572,6 +600,9 @@ export class AgentRuntime {
     this.shutdownController.abort(new Error("Session runtime closed"));
     // 同一条理由：会话在关，提醒钟不能再到点唤起一轮。
     this.workflowBlockedReminder.stop();
+    // 待回复提醒钟同款（2026-11-29）：会话在关，空闲提醒不能再到点唤起一轮；
+    // 未决记录走台账死信（closeOwnedWork 的 session_closed 结算），不靠钟。
+    this.pendingReplyReminder?.stop();
     // 关闭单个 session 后进程仍存活，
     // 因此必须先终止该 runtime 的 Extraction，不能只在超时后放弃等待。
     this.memoryExtractionScheduler?.shutdown();
@@ -713,6 +744,8 @@ export interface AgentRuntime {
   clearAllPendingInputs(traceContext: TraceContext): Promise<number>;
   /** v4 setAutoDrain：翻转 queue autoDrain 授权位（会话级）。 */
   setQueueAutoDrain(options: { autoDrain: boolean; traceContext?: TraceContext }): Promise<void>;
+  /** 打断注记（2026-11-29 InterruptAgent 配套）：agent 打断实际停住后落 reminder。 */
+  appendInterruptNote(options: { text: string; traceContext?: TraceContext }): Promise<void>;
   /** 暂停队列外层 FIFO 已消费到空，恢复后续 running queue 的行内 drain。 */
   completeExternalQueueDrain(): void;
   /** v4 setFollowupMode：翻转 followup 路由模式（queue/guide，会话级）。 */

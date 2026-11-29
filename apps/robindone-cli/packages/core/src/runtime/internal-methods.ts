@@ -35,6 +35,7 @@ import type {
   ExecutionShellSelection,
 } from "./deps.js";
 import type { BackgroundResultOriginMeta, ContextUsageBreakdownItem } from "@robindone/contracts";
+import type { SystemStatusPayload } from "@robindone/shared";
 import type { RuntimeCommand, RuntimeCommandId } from "./command-queue.js";
 import type { RuntimeMessageEntry } from "../agent/message-history.js";
 import type {
@@ -165,6 +166,8 @@ export interface AgentRuntimeCoreMethods {
   ): StopActiveForegroundExecutionResult;
   enqueueBackgroundTaskNotification(notification: {
     originMeta?: BackgroundResultOriginMeta;
+    /** 显式消息来源（2026-11-29 待回复队列）：sender=system 等系统身份直传，见 TaskNotificationRuntimeCommand。 */
+    systemStatus?: SystemStatusPayload;
     taskId?: string;
     text: string;
     toolName?: string;
@@ -218,6 +221,11 @@ export interface AgentRuntimeCoreMethods {
     traceContext: TraceContext;
   }): Promise<boolean>;
   setQueueAutoDrain(options: { autoDrain: boolean; traceContext: TraceContext }): Promise<void>;
+  /**
+   * 打断注记（2026-11-29 InterruptAgent 配套）：agent 间打断实际停住后落一条 reminder
+   * 消息（谁停的 + 原因），不起新轮。用户 UI 停止不走此方法（既有 marker 语义不变）。
+   */
+  appendInterruptNote(options: { text: string; traceContext?: TraceContext }): Promise<void>;
   completeExternalQueueDrain(): void;
   setFollowupMode(options: { mode: "queue" | "guide"; traceContext: TraceContext }): Promise<void>;
   emitModelSelected(options: {

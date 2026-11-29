@@ -550,6 +550,28 @@ describe("v4 原生 sendQueuedNow", () => {
       expect.objectContaining({ intent: expect.objectContaining({ conversationQuotes }) }),
     );
   });
+
+  // 2026-11-29 消息来源保真：忙时入队的 ContactAgent/触发器投递提升起轮时，
+  // 队列项 systemStatus 必须原样回放 sendInput（docs/message-origin.md 排队提升节）。
+  // 对照 automationId 的历史同型丢失（同函数 backgroundAttribution 注释）。
+  it("提升回放队列项的 systemStatus，不把 agent 投递降级成用户消息", async () => {
+    const app = makeApp();
+    const record = makeRecord({ app });
+    const host = makeHost(record);
+    const systemStatus = {
+      sender: "worker" as const,
+      senderId: "wkr-1a2b3c4d",
+      senderName: "运营专员",
+      fromSessionId: "sess_worker01",
+      replyExpected: true,
+    };
+    vi.mocked(host.getQueueItem!).mockReturnValue(queueItem({ systemStatus }));
+    await new V4CommandExecutor(host).execute(envelope("sendQueuedNow", { queueItemId: "q-1" }));
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({ systemStatus }),
+    );
+  });
   it.each(["plan", "guarded", "yolo"] as const)(
     "%s 队列保留 mode/intent/附件：reserve → start → remove",
     async (mode) => {

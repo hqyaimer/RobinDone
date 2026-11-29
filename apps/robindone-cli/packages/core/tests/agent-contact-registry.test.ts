@@ -224,6 +224,8 @@ describe("dispatch-based ports（worker 会话同构化 + 2026-11-21 裸投递�
     expect(result.status).toBe("delivered");
     expect(result.sessionId).toBe("sess_target");
     // 裸投递：正文原文原样（零包装零转义，&quot; 伪影与 instruction 样板已退役）。
+    // 2026-11-29 回复绑定修订：needReply=true 的投递随行 requestId（进接收方
+    // <system-status>，一问一答结算）——断言按 any 匹配（id 由 submit 生成）。
     expect(dispatches).toEqual([
       {
         targetAgentId: "wkr-abc12345",
@@ -231,6 +233,7 @@ describe("dispatch-based ports（worker 会话同构化 + 2026-11-21 裸投递�
         senderDisplayName: "master",
         fromSessionId: "sess_master",
         needReply: true,
+        requestId: expect.any(String),
         message: '<please check & report>{"text":"你好?"}</please>',
         trace: ROOT_TRACE,
       },
@@ -406,6 +409,7 @@ describe("dispatch-based ports（worker 会话同构化 + 2026-11-21 裸投递�
       trace: { traceId: "t", spanId: "s" },
     });
     expect(result.status).toBe("delivered");
+    // 2026-11-29 回复绑定修订：needReply=true 的投递随行 requestId（同 master port 断言）。
     expect(dispatches).toEqual([
       {
         targetAgentId: "master",
@@ -414,6 +418,7 @@ describe("dispatch-based ports（worker 会话同构化 + 2026-11-21 裸投递�
         senderDisplayName: "测试",
         fromSessionId: "sess_wkr",
         needReply: true,
+        requestId: expect.any(String),
         message: "outside my duties",
       },
     ]);

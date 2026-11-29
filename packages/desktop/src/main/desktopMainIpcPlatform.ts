@@ -23,6 +23,7 @@ import {
   type MaterializeWorkflowArtifactFileRequest,
   type UpdateStatePayload,
   type WebRemoteControlWorkspaceTarget,
+  type LanRemoteControlStatus,
   type WindowControlsOverlayReadyPayload,
 } from "@robindone/shared";
 import { getAppIconDataUrl, getInstalledEditors } from "./editors.js";
@@ -93,6 +94,10 @@ export function registerPlatformIpcHandlers(options: {
     windowId: number,
     workspaces: WebRemoteControlWorkspaceTarget[],
   ) => void;
+  /** LAN 局域网远控状态查询（正身 docs/web-remote-control/lan-remote-control.md §4）。 */
+  getLanRemoteControlStatus: () => Promise<LanRemoteControlStatus>;
+  /** 轮换 LAN 远控配对码，返回刷新后的状态（新 connectUrl）。 */
+  rotateLanRemoteControlPairingCode: () => Promise<LanRemoteControlStatus>;
   getDesktopSessionActivity: () => {
     runningAgentSessionCount: number;
   };
@@ -209,6 +214,13 @@ export function registerPlatformIpcHandlers(options: {
   // 设置页 Linux 置灰判断入口；monitor 带 stale 缓存，用户装完扩展重开设置页即可解除置灰。
   ipcMain.handle(PlatformChannels.GetCloseToTrayCapability, () =>
     options.refreshCloseToTrayCapability(),
+  );
+  // LAN 局域网远控（正身 docs/web-remote-control/lan-remote-control.md）：设置页/弹窗状态查询与配对码轮换。
+  ipcMain.handle(PlatformChannels.GetLanRemoteControlStatus, async () =>
+    options.getLanRemoteControlStatus(),
+  );
+  ipcMain.handle(PlatformChannels.RotateLanRemoteControlPairingCode, async () =>
+    options.rotateLanRemoteControlPairingCode(),
   );
   ipcMain.on(PlatformChannels.SetResourceUsageSamplingActive, (event, active: unknown) => {
     if (typeof active === "boolean") setResourceUsageSamplingActive(event.sender.id, active);

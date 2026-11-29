@@ -169,6 +169,8 @@ const webRemoteControlLastEnabledContextSchema = z.object({
   workspaceIdentity: nonEmptyStringSchema.optional(),
   initialTaskId: nonEmptyStringSchema.optional(),
 });
+// LAN 远控端口：合法 TCP 端口范围；非法值在解析时丢弃，运行时回退默认端口。
+const lanRemoteControlPortSchema = z.number().int().min(1).max(65535);
 const robindoneEndpointOriginSchema = z.preprocess((value) => {
   if (typeof value !== "string") {
     return undefined;
@@ -615,6 +617,10 @@ const appSettingsObjectSchema = z.object({
   webRemoteControlRelayV2Device: webRemoteControlRelayV2DeviceSchema.optional(),
   webRemoteControlExternalRelayDevice: webRemoteControlExternalRelayDeviceSchema.optional(),
   webRemoteControlLastEnabledContext: webRemoteControlLastEnabledContextSchema.optional(),
+  // LAN 局域网远控（正身 docs/web-remote-control/lan-remote-control.md）：开关默认关；
+  // 端口必须同时出现在 objectSchema 与 patchSchema，否则合并重解析时被剥离、重启后回退。
+  lanRemoteControlEnabled: z.boolean().default(false),
+  lanRemoteControlPort: lanRemoteControlPortSchema.optional(),
   robindoneEndpointOrigin: robindoneEndpointOriginSchema.optional(),
   robindoneProjects: z.array(robindoneProjectEntrySchema).default([]),
   globalComposerMode: globalComposerModeSchema.optional(),
@@ -743,6 +749,9 @@ export const appSettingsPatchSchema = z.object({
   webRemoteControlRelayV2Device: webRemoteControlRelayV2DeviceSchema.optional(),
   webRemoteControlExternalRelayDevice: webRemoteControlExternalRelayDeviceSchema.optional(),
   webRemoteControlLastEnabledContext: webRemoteControlLastEnabledContextSchema.optional(),
+  // LAN 局域网远控：与 objectSchema 同步声明（缺一处会在合并重解析时被剥离）。
+  lanRemoteControlEnabled: z.boolean().optional(),
+  lanRemoteControlPort: lanRemoteControlPortSchema.optional(),
   robindoneEndpointOrigin: robindoneEndpointOriginSchema.optional(),
   globalComposerMode: globalComposerModeSchema.optional(),
   // 常驻脚本触发器并发配额：完整 schema 与 patch schema 必须同步声明（见上方 597-599 行

@@ -3900,6 +3900,11 @@ export class ProductProjection {
       dispatch: { state: "queued" },
       ...(highspeed ? { highspeed } : {}),
       automationId: payload.automationId ?? existing?.automationId,
+      // 消息来源身份随队列项保真（2026-11-29 修复）：提升时回传 startPromptTurn，
+      // 旧事件（修复前入队）不带该字段时保持 undefined，不影响旧行为。
+      ...((payload.systemStatus ?? existing?.systemStatus)
+        ? { systemStatus: payload.systemStatus ?? existing?.systemStatus }
+        : {}),
       ...(payload.toolDisallowlist ? { toolDisallowlist: [...payload.toolDisallowlist] } : {}),
       admittedAt: payload.intent?.admittedAt ?? existing?.admittedAt ?? this.ms(event),
     };

@@ -684,7 +684,12 @@ export interface WebRemoteControlWorkspaceListResult {
   activeTaskId?: string;
 }
 
-export type WebRemoteControlMobileNavigationIntent = "chat";
+/**
+ * 手机端切换 workspace 的单次导航意图：
+ * - "chat"：新 bridge 就绪后直接落会话页（任务/文件入口）。
+ * - "agent-page"：落侧栏 home 且自动进入当前 bridge 项目的智能体页（项目列表点项目切换，2026-11-29）。
+ */
+export type WebRemoteControlMobileNavigationIntent = "chat" | "agent-page";
 
 export interface WebRemoteControlWorkspaceSwitchOptions {
   /** 仅 Web 页面导航使用，不发送给 Host；目标 Root 打开文件面板。 */
@@ -696,6 +701,12 @@ export interface WebRemoteControlWorkspaceSwitchOptions {
   mobileNavigationIntent?: WebRemoteControlMobileNavigationIntent;
   /** 手机端从项目侧栏打开未读任务时携带；目标 bridge 建立后只清除这次快照对应的未读。 */
   markTaskReadExpectedUnreadAt?: number;
+  /**
+   * project 意图：目标项目未作为桌面 tab 打开时，桌面 main 走 prepareProjectWorkspace
+   * 现场解析（不切桌面 tab）；与 workspace-bridge-open payload 的 project 字段同构，
+   * 但不含 draftId/reuseDraft（纯打开项目，不携带草稿意图）。
+   */
+  project?: { projectId: string | null; hostId?: string };
 }
 
 export interface WebRemoteControlWorkspaceSwitchResult extends WebRemoteControlSessionCreateResponse {}

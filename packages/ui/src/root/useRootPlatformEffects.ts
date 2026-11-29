@@ -660,7 +660,12 @@ export function useRootPlatformEffects({
     platform,
     tabs,
     isDesktop: Boolean(isDesktop),
-    featureEnabled: webRemoteControlFeatureEnabled,
+    // RobinDone(2026-11-29)：LAN 常驻远控（docs/web-remote-control/lan-remote-control.md §1.1）的
+    // auto-start 依赖 main 收到完整 workspace 快照。上游账号隐藏后 webRemoteControlFeatureEnabled
+    // 恒为 false（[hide-upstream-account]），快照退化为"仅远端会话"——RobinDone 恒为空列表，
+    // main 侧 auto-start/restore 永远等不到项目，手机端卡"等待桌面配对"直至离线（真机日志实锤）。
+    // 桌面端快照是数据面，不再受入口可见性门禁约束；弹窗入口 UI 仍由 feature 标志独立控制。
+    featureEnabled: webRemoteControlFeatureEnabled || Boolean(isDesktop),
     hasCompletedFullTabRestore,
     reconnectingRemoteWorkspaceKeys,
     remoteWorkspaceErrorByWorkspaceKey,

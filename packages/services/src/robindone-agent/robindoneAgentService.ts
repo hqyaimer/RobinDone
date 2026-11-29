@@ -80,6 +80,8 @@ import type { OffPeakClientConfig } from "#src/coding-plan-subscription/codingPl
 import {
   subagentRuntimeConfigSchema,
   robindoneAgentContactDispatchParamsSchema,
+  robindoneAgentContactStopTurnParamsSchema,
+  robindoneAgentContactStopTurnResultSchema,
   robindoneTriggerRuntimeInstallParamsSchema,
   robindoneTriggerRuntimeInstallResultSchema,
   robindoneTriggerRuntimeRouteEventsParamsSchema,
@@ -1319,10 +1321,27 @@ interface CreateRobinDoneAgentServiceBaseOptions extends Omit<
     senderKind: "master" | "worker";
     senderId?: string;
     senderDisplayName: string;
+    /** 请求 id（2026-11-29 回复绑定）：needReply=true 携带，随 systemStatus 进接收方。 */
+    requestId?: string;
     message: string;
     needReply: boolean;
     trace?: RobinDoneProtocolTrace;
   }) => Promise<{ status: "delivered" | "failed"; sessionId?: string; error?: string }>;
+  /**
+   * InterruptAgent 打断（2026-11-29，docs/worker-session-model.md §2 配套节）：
+   * agentContact/stopSessionTurn 反向请求 → 任务服务 stopSessionTurn（打断目标会话当前
+   * 轮次、会话保留，v4 stop 链收口）。desktop host 装配时注入；缺省（纯 CLI）报错引导。
+   */
+  agentContactStopTurnExecutor?: (request: {
+    workspacePath: string;
+    workspaceIdentity?: string;
+    remoteSessionId?: string;
+    targetSessionId: string;
+    callerSessionId: string;
+    callerDisplayName: string;
+    reason?: string;
+    trace?: RobinDoneProtocolTrace;
+  }) => Promise<{ status: "interrupted" | "idle" | "not_found" | "rejected" | "failed"; message?: string }>;
   /**
    * 触发器 python 运行时安装（2026-11-22 python 主运行时改造，docs/trigger-python-runtime.md
    * §3.3）：ManageTriggers install_packages 经反向请求落到触发器引擎（解释器/venv ensure +
@@ -3086,6 +3105,7 @@ export function createRobinDoneAgentService(
               senderKind: params.senderKind,
               ...(params.senderId ? { senderId: params.senderId } : {}),
               senderDisplayName: params.senderDisplayName,
+              ...(params.requestId ? { requestId: params.requestId } : {}),
               message: params.message,
               needReply: params.needReply,
               trace: request.trace,
@@ -3095,6 +3115,35 @@ export function createRobinDoneAgentService(
             client.respondError(request.id, {
               code: -32603,
               message: error instanceof Error ? error.message : "Agent contact dispatch failed",
+            }),
+          );
+          return;
+        }
+        if (request.method === robindoneProtocolMethods.agentContactStopSessionTurn) {
+          // InterruptAgent 打断（2026-11-29）：打断目标会话当前轮次（会话保留）——
+          // 结构化结果原样回传（not_found/rejected 等业务态不是协议错误）。
+          void (async () => {
+            const params = robindoneAgentContactStopTurnParamsSchema.parse(request.params);
+            if (!options?.agentContactStopTurnExecutor)
+              throw new Error("Agent session control is unavailable on this Host");
+            const result = await options.agentContactStopTurnExecutor({
+              workspacePath: workspace.workspacePath,
+              workspaceIdentity: workspace.workspaceIdentity,
+              remoteSessionId: workspace.remoteSessionId,
+              targetSessionId: params.targetSessionId,
+              callerSessionId: params.callerSessionId,
+              callerDisplayName: params.callerDisplayName,
+              ...(params.reason ? { reason: params.reason } : {}),
+              trace: request.trace,
+            });
+            await client.respond(
+              request.id,
+              robindoneAgentContactStopTurnResultSchema.parse(result),
+            );
+          })().catch((error: unknown) =>
+            client.respondError(request.id, {
+              code: -32603,
+              message: error instanceof Error ? error.message : "Agent session interrupt failed",
             }),
           );
           return;

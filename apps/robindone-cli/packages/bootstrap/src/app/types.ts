@@ -59,6 +59,7 @@ import type {
   ToolArtifactReadResult,
   ToolArtifactStorePort,
   AgentSessionDispatchPort,
+  AgentSessionControlPort,
   OpsPanelRuntimePort,
   TriggerRuntimePort,
   TraceContext,
@@ -110,7 +111,7 @@ import type { ModelProviderSourceTitle } from "../model-config.js";
 import type { RobinDoneInstalledPluginData } from "../plugins.js";
 import type { SessionTranscriptMessage } from "../session-transcript.js";
 import type { NodeReplBrowserBroker } from "./node-repl-browser-broker.js";
-import type { AgentContactRegistry } from "@robindone/core";
+import type { AgentContactRegistry, PendingReplyLedger } from "@robindone/core";
 import type { ProviderRegistryModelSource } from "./provider-registry-model-runtime.js";
 import type { WorkspaceHookReviewCommandResult } from "./workspace-hook-review-controller.js";
 export type { RobinDoneModelOption } from "@robindone/shared";
@@ -234,6 +235,18 @@ export interface RobinDoneAppOptions {
    */
   agentContactDispatchPort?: AgentSessionDispatchPort;
   /**
+   * agent 会话打断通道（2026-11-29 InterruptAgent 配套工具）：协议宿主以
+   * agentContact/stopSessionTurn 反向请求实现（落桌面任务服务，v4 stop 链收口）；
+   * 缺席（独立 CLI）时 InterruptAgent 不注册（诚实工具面）。
+   */
+  agentSessionControlPort?: AgentSessionControlPort;
+  /**
+   * 待回复台账（2026-11-29 specs/pending-reply-queue.md）：workspace 共享实例（协议宿主
+   * agentContactState 装配点注入，登记表结算事件订阅 + 独立持久化文件）。缺席（独立
+   * CLI）时 ResolvePendingReply 不注册、无提醒、无记录，登记表结算语义不受影响。
+   */
+  pendingReplyLedger?: PendingReplyLedger;
+  /**
    * 触发器 python 运行时端口（2026-11-22）：install_packages 反向请求到宿主引擎；
    * 协议宿主按 context 注入；缺席（独立 CLI）时 ManageTriggers install_packages 报错引导。
    */
@@ -296,6 +309,12 @@ export interface SteerTurnOptions {
   attachments?: TurnAttachment[];
   /** 当前 queued/guide 输入消费时不向 provider 暴露的工具名。 */
   toolDisallowlist?: readonly string[];
+  /**
+   * P2.6 消息来源身份（docs/message-origin.md）：与 SendInputOptions.systemStatus
+   * 同义——排队/插话输入同样可能来自 agent 投递或触发器，身份必须随入队事件
+   * 保真到提升起轮（2026-11-29 修复）。真实用户输入不传。
+   */
+  systemStatus?: ExecuteTurnOptions["systemStatus"];
   onEvent?: (event: SessionEvent) => void | Promise<void>;
   traceContext?: TraceContext;
 }

@@ -17,6 +17,8 @@ export function enqueueBackgroundTaskNotification(
   this: AgentRuntimeInternal,
   notification: {
     originMeta?: BackgroundResultOriginMeta;
+    /** 显式消息来源（2026-11-29 待回复队列）：sender=system 等系统身份直传，见 TaskNotificationRuntimeCommand。 */
+    systemStatus?: SystemStatusPayload;
     taskId?: string;
     text: string;
     toolName?: string;
@@ -56,6 +58,7 @@ export function enqueueBackgroundTaskNotification(
     priority: "next",
     source: "background_task",
     originMeta: notification.originMeta,
+    ...(notification.systemStatus ? { systemStatus: notification.systemStatus } : {}),
     taskId: notification.taskId,
     text: notification.text,
     toolName: notification.toolName,
@@ -225,7 +228,12 @@ export async function persistBackgroundTaskNotificationBatch(
   // P2.6 消息来源区块（docs/message-origin.md）：单条本地 agent 通知标注发送方身份——
   // worker_child 带 wkr-id/显示名/子会话地址，一次性 subagent 带类型名；混合批不标
   // （与 backgroundSource 的保守口径一致，避免首项来源误标整批）。
-  const notificationSystemStatus = resolveNotificationSystemStatus.call(this, commands);
+  // 2026-11-29 待回复队列：命令显式携带的 systemStatus（sender=system 等系统身份）优先
+  // 于任务注册表推断——系统类通知没有 childSessionId 可推，不显式带就永远裸奔。
+  const notificationSystemStatus =
+    commands.length === 1 && commands[0].systemStatus !== undefined
+      ? commands[0].systemStatus
+      : resolveNotificationSystemStatus.call(this, commands);
   const notificationMetadata = runtimeInputMetadata(inputPresentation);
   this.messageHistory.addUser(
     blocks ? blocks.map((block) => ({ type: "text" as const, text: block })) : text,

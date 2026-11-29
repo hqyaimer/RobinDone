@@ -1983,6 +1983,9 @@ function resolveAgentContactSynthetic(
           ? agentContactTakeoverReply(displayName)
           : agentContactTurnFailedReply(displayName),
       receiverDisplayName: displayName,
+      // 2026-11-29 待回复台账：一次性 subagent 无常驻会话不建台账记录，reason 仅用于
+      // 结算事件归因（台账对 subagent 接收端生成的记录靠超龄清扫兜底）。
+      reason: kind === "takeover" ? "takeover" : "turn_failed",
     },
   });
 }

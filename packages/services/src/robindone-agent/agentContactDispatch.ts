@@ -46,6 +46,8 @@ export interface AgentContactDispatchTaskService {
       fromSessionId: string;
       /** ContactAgent 投递专用（2026-11-21 裸投递）：true=回复契约 / false=仅通知。 */
       replyExpected: boolean;
+      /** 回复绑定（2026-11-29）：请求 id，接收方轮终态一问一答结算的锚点。 */
+      requestId?: string;
     };
   }): Promise<void>;
 }
@@ -60,6 +62,8 @@ export interface AgentContactDispatchHostRequest {
   senderKind: "master" | "worker";
   senderId?: string;
   senderDisplayName: string;
+  /** 请求 id（2026-11-29 回复绑定）：needReply=true 的请求投递携带。 */
+  requestId?: string;
   message: string;
   needReply: boolean;
   trace?: unknown;
@@ -151,6 +155,10 @@ export async function dispatchAgentContactToTaskService(
         ...(senderName ? { senderName } : {}),
         fromSessionId: request.fromSessionId,
         replyExpected: request.needReply,
+        // 回复绑定（2026-11-29 一问一答）：请求 id 随 systemStatus 进接收方输入——
+        // 随忙时排队/插话全链保真（message-origin 契约），接收方轮终态据此只结算
+        // 本轮实际消费的请求。
+        ...(request.requestId ? { requestId: request.requestId } : {}),
       },
     });
     return { status: "delivered", sessionId: taskId };

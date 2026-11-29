@@ -2230,6 +2230,8 @@ export const robindoneAgentContactDispatchParamsSchema = z
     senderId: nonEmptyString.optional(),
     /** 发起方显示名（<system-status> senderName，Host 侧再清洗）。 */
     senderDisplayName: nonEmptyString,
+    /** 请求 id（2026-11-29 回复绑定）：needReply=true 的请求投递携带，随 <system-status>.requestId 进接收方输入。 */
+    requestId: nonEmptyString.optional(),
     /** 裸消息正文（2026-11-21 裸投递：原文原样，包装已移除；回复语义走 systemStatus）。 */
     message: nonEmptyString,
     needReply: z.boolean(),
@@ -2280,6 +2282,40 @@ export const robindoneAgentContactDispatchResultSchema = z
   .strict();
 export type RobinDoneAgentContactDispatchResult = z.infer<
   typeof robindoneAgentContactDispatchResultSchema
+>;
+
+// agentContact/stopSessionTurn（2026-11-29 InterruptAgent 配套工具）：CLI→Host 反向请求。
+// 打断目标会话当前轮次、会话保留——Host 按目标会话快照发 v4 stop envelope（带 fresh
+// expectedForegroundExecutionId），guard/队列 held/在途请求合成回复解除全部复用既有
+// stop 链；打断原因随 note 落目标会话（docs/worker-session-model.md §2 配套节）。
+export const robindoneAgentContactStopTurnParamsSchema = z
+  .object({
+    sessionId: nonEmptyString,
+    workspace: robindoneWorkspaceRefSchema.optional(),
+    /** 目标会话 id（InterruptAgent.sessionId 原样；寻址零耦合，无回退）。 */
+    targetSessionId: nonEmptyString,
+    /** 发起方会话 id（自指守卫 + 日志归因）。 */
+    callerSessionId: nonEmptyString,
+    /** 发起方显示名（打断注记文案）。 */
+    callerDisplayName: nonEmptyString,
+    /** 打断原因（可空；随 stop note 落目标会话）。 */
+    reason: nonEmptyString.optional(),
+  })
+  .strict();
+export type RobinDoneAgentContactStopTurnParams = z.infer<
+  typeof robindoneAgentContactStopTurnParamsSchema
+>;
+
+export const robindoneAgentContactStopTurnResultSchema = z
+  .object({
+    /** interrupted=已打断当前轮；idle=目标空闲；not_found=会话不存在；rejected=守卫拒绝；failed=通道失败。 */
+    status: z.enum(["interrupted", "idle", "not_found", "rejected", "failed"]),
+    message: nonEmptyString.optional(),
+    error: nonEmptyString.optional(),
+  })
+  .strict();
+export type RobinDoneAgentContactStopTurnResult = z.infer<
+  typeof robindoneAgentContactStopTurnResultSchema
 >;
 
 // triggerRuntime/installPackages（2026-11-22 python 主运行时改造）：CLI→Host 反向请求。
@@ -4728,6 +4764,9 @@ export const robindoneProtocolMethods = {
   subagentsReadRuntimeConfig: "subagents/readRuntimeConfig",
   // agentContact/dispatch（2026-11-20 worker 会话同构化）：CLI→Host 反向请求。
   agentContactDispatch: "agentContact/dispatch",
+  // agentContact/stopSessionTurn（2026-11-29 InterruptAgent 配套工具）：CLI→Host 反向请求——
+  // 打断目标会话当前轮次（会话保留），host 复用 v4 stop 链收口。
+  agentContactStopSessionTurn: "agentContact/stopSessionTurn",
   // triggerRuntime/installPackages（2026-11-22 python 主运行时改造）：CLI→Host 反向请求。
   triggerRuntimeInstallPackages: "triggerRuntime/installPackages",
   // triggerRuntime/routeEvents（2026-11-25 分发器裁决）：CLI→Host 反向请求——分发器会话

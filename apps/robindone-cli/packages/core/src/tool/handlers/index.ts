@@ -76,6 +76,8 @@ import { respondToCoordinatorToolEntry } from "./respond-to-coordinator.js";
 import { contactAgentToolEntry } from "./contact-agent.js";
 import { workerContactAgentToolEntry } from "./contact-agent.js";
 import { waitReplyToolEntry } from "./wait-reply.js";
+import { interruptAgentToolEntry } from "./interrupt-agent.js";
+import { resolvePendingReplyToolEntry } from "./pending-reply.js";
 import { createSubmitResultToolEntry, submitResultToolEntry } from "./submit-result.js";
 import { escalateToolEntry } from "./escalate.js";
 import { resolveWorkflowQuestionToolEntry } from "./resolve-workflow-question.js";
@@ -132,6 +134,14 @@ export const builtInTools: ToolEntry[] = [
   contactAgentToolEntry,
   workerContactAgentToolEntry,
   waitReplyToolEntry,
+  // InterruptAgent 打断工具（2026-11-29，docs/worker-session-model.md §2 配套节）：
+  // agentSessionControlPort 在场才注册（master 与 worker 会话同权；subagent 无端口
+  // 天然不可见），注入门在 runtime-tools.ts。
+  interruptAgentToolEntry,
+  // ResolvePendingReply 待回复队列销账工具（2026-11-29，specs/pending-reply-queue.md）：
+  // 台账在场才注册（master 与 worker 会话同权；独立 CLI 无台账 → 诚实缺席），
+  // 注入门在 runtime-tools.ts。
+  resolvePendingReplyToolEntry,
   submitResultToolEntry,
   // actor 的升级通道。与 submit_result 完全同构：
   // 端口在场即注册（includeEscalate），`tools:"none"` 下由 workflow_child 的 allowlist
@@ -250,6 +260,16 @@ interface RegisterBuiltInToolsOptions {
    * 缺席条件（runtime-tools 计算）。
    */
   includeWaitReply?: boolean;
+  /**
+   * InterruptAgent 门（2026-11-29）：agentSessionControlPort 在场才注册（打断通道；
+   * master 与 worker 会话同权，独立 CLI 无 Host 打断通道 → 诚实缺席）。
+   */
+  includeInterruptAgent?: boolean;
+  /**
+   * ResolvePendingReply 门（2026-11-29 待回复队列）：台账在场才注册（master 与 worker
+   * 会话同权；独立 CLI 无台账 → 诚实缺席）。与 includeInterruptAgent 同点计算。
+   */
+  includePendingReply?: boolean;
   includeSubmitResult?: boolean;
   /**
    * 在场时 submit_result 以 typed 声明注册（`{ result: <schema> }`，strict 资格），供 dwf mono
@@ -362,6 +382,19 @@ export function registerBuiltInTools(
     // 后，worker 名下永远没有可等待的在途请求，工具面对 worker 隐藏以免误用。
     // 门由 runtime-tools 按 workerIdentity 缺席计算。
     if (entry.metadata.name === "WaitReply" && options.includeWaitReply !== true) {
+      continue;
+    }
+    // InterruptAgent（2026-11-29）：agentSessionControlPort 在场才注册——master 与
+    // worker 会话同权，一次性 subagent / 独立 CLI（无 Host 打断通道）诚实缺席。
+    if (entry.metadata.name === "InterruptAgent" && options.includeInterruptAgent !== true) {
+      continue;
+    }
+    // ResolvePendingReply（2026-11-29 待回复队列）：台账在场才注册——master 与 worker
+    // 会话同权，独立 CLI（无台账）诚实缺席。
+    if (
+      entry.metadata.name === "ResolvePendingReply" &&
+      options.includePendingReply !== true
+    ) {
       continue;
     }
     if (entry.metadata.name === "submit_result" && options.includeSubmitResult !== true) {

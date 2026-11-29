@@ -110,6 +110,13 @@ export function createDesktopPlatform(options: {
     syncWindowTabs: (paths) => window.robindone.syncWindowTabs(paths),
     syncWebRemoteControlWorkspaces: (workspaces) =>
       window.robindone.syncWebRemoteControlWorkspaces?.(workspaces),
+    // LAN 局域网远控（正身 docs/web-remote-control/lan-remote-control.md）：旧 preload 缺桥时按缺省处理。
+    getLanRemoteControlStatus: window.robindone.getLanRemoteControlStatus
+      ? () => window.robindone.getLanRemoteControlStatus!()
+      : undefined,
+    rotateLanRemoteControlPairingCode: window.robindone.rotateLanRemoteControlPairingCode
+      ? () => window.robindone.rotateLanRemoteControlPairingCode!()
+      : undefined,
     onWebRemoteControlReconnectWorkspace: (handler) =>
       window.robindone.onWebRemoteControlReconnectWorkspace?.(handler) ?? (() => {}),
     onWebRemoteControlRendererAction: (handler) =>

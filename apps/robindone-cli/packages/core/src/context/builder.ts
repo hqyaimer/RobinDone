@@ -29,6 +29,7 @@ import {
   buildContextManagementSection,
   buildDynamicBehaviorSection,
   buildMultiAgentCollaborationSection,
+  buildPendingReplySection,
   buildScriptRuntimeSection,
   buildSessionGuidanceSection,
   buildTriggerSessionSection,
@@ -213,6 +214,15 @@ export class ContextBuilder {
               this.config.triggerSessionRouting,
             ),
           );
+        }
+        // 待回复队列（2026-11-29，specs/pending-reply-queue.md §5）：本会话未决回复义务
+        // 的被动可见面——master/worker 会话同权（实践中欠回复方是 worker）；空记录返回
+        // null 不注入空标题，每轮重建、销账后自动消失。workflow actor 不经过本分支。
+        const pendingReplySection = buildPendingReplySection(
+          this.config.pendingReplyRecords ?? [],
+        );
+        if (pendingReplySection) {
+          sections.push(pendingReplySection);
         }
       }
 

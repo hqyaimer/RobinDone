@@ -13,6 +13,7 @@ import { executeToolBatch, executeToolSchedule } from "./batch-runner.js";
 import { executeToolCall } from "./call-runner.js";
 import { runPreToolUseHooks } from "./hook-flow.js";
 import { areReadsDeniedWithoutPrompt, resolveToolPermission } from "./permission-flow.js";
+import type { PendingReplyLedger } from "../../subagent/pending-reply.js";
 import type {
   ToolBatchExecuteOptions,
   ToolExecuteOptions,
@@ -62,6 +63,10 @@ export class ToolExecutorImpl implements ToolExecutor {
       // runtime deps 判端口在场，handler context 的转发漏了就会出现「工具注册了却永远
       // ConfigurationError」的 P2.5 同款回归。
       agentContactPort: options.agentContactPort,
+      // agent 会话打断端口（2026-11-29 InterruptAgent）：同上一条抄写清单纪律。
+      agentSessionControlPort: options.agentSessionControlPort,
+      // 待回复台账（2026-11-29 specs/pending-reply-queue.md）：同上一条抄写清单纪律。
+      pendingReplyLedger: options.pendingReplyLedger,
       // 反向请求端口（trigger 2026-11-22 / ops-panel 2026-11-24）：本清单是逐字段抄写，
       // 漏抄 = 工具注册了却永远 ConfigurationError（上方 agentContactPort 注释的 P2.5
       // 同款回归）。2026-11-24 实测 ManageOpsPanel 两次唤醒失败即漏抄本清单所致——

@@ -588,6 +588,13 @@ export interface TurnSteerQueuedPayload {
   targetTurnId: TurnId;
   queueLength: number;
   intent?: TurnInputIntentMetadata;
+  /**
+   * P2.6 消息来源身份（2026-11-29 修复）：v4 排队队列是纯事件溯源（无内存副本），
+   * 入队事件不带 systemStatus 则提升起轮必然伪成用户消息——忙时入队的 ContactAgent
+   * 投递/触发器投递的来源徽章由此恢复。与 TurnSteerDrainedPayload.drainedInputs
+   * 的同名字段同义，链路两端必须成对在场。
+   */
+  systemStatus?: SystemStatusPayload;
 }
 
 export interface TurnSteerDeliveryChangedPayload {

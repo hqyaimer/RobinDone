@@ -491,6 +491,13 @@ export interface AppSettings {
     workspaceIdentity?: string;
     initialTaskId?: string;
   };
+  /**
+   * LAN 局域网远控开关（正身 docs/web-remote-control/lan-remote-control.md §1.1）。
+   * 打开后本地 mini-relay 随应用常驻；配对码存 credentialService，不入 AppSettings。
+   */
+  lanRemoteControlEnabled?: boolean;
+  /** LAN 远控监听端口；0/缺省用默认端口，被占用时自动回退临时端口。 */
+  lanRemoteControlPort?: number;
   /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 ROBINDONE_BASE_URL env 管理。 */
   robindoneEndpointOrigin?: string;
   /**
@@ -498,4 +505,23 @@ export interface AppSettings {
    * path 是项目工作空间目录（本地 workspace identity 键）；schema 见 validationAppSettings.ts。
    */
   robindoneProjects?: RobinDoneProjectEntry[];
+}
+
+/**
+ * LAN 局域网远控状态（设置页/弹窗展示用）。
+ * 配对码只经二维码/链接透出，不进本结构、不进日志（正身 docs/web-remote-control/lan-remote-control.md §1.2）。
+ */
+export interface LanRemoteControlStatus {
+  /** 设置开关当前值。 */
+  enabled: boolean;
+  /** 本地 mini-relay 是否在监听。 */
+  running: boolean;
+  /** 实际监听端口（回退后与设置端口不同）。 */
+  port?: number;
+  /** 可供手机访问的局域网 IPv4 候选（首选在前）。 */
+  lanAddresses: string[];
+  /** 手机扫码/收藏链接（含确定性 sid 与配对码）；服务器未运行或缺 LAN IP 时缺省。 */
+  connectUrl?: string;
+  /** 启动失败等信息性提示；成功态缺省。 */
+  error?: string;
 }

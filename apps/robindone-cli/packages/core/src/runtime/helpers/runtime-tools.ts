@@ -71,6 +71,13 @@ function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentR
     // 后，worker 名下无可等待的在途请求；判据同款。
     includeWaitReply:
       runtime.agentContactPort !== undefined && runtime.config.workerIdentity === undefined,
+    // InterruptAgent（2026-11-29）：打断通道端口在场即注册（master 与 worker 会话同权；
+    // 与 agentContactDispatchPort 同点注入，独立 CLI 缺席 → 诚实缺席）。
+    includeInterruptAgent: runtime.agentSessionControlPort !== undefined,
+    // ResolvePendingReply（2026-11-29 待回复队列，specs/pending-reply-queue.md）：台账
+    // 在场即注册（master 与 worker 会话同权——实践中欠回复方是 worker；独立 CLI 无台账
+    // → 诚实缺席）。
+    includePendingReply: runtime.pendingReplyLedger !== undefined,
     // submit_result 只在注入了 workflowSubmitPort 的 workflow actor 会话注册。以端口存在为门，
     // 与 taskType 无关：workflow actor 是 workflow_child，其 runtimeScope 目前是 "main"。
     includeSubmitResult: Boolean(deps.workflowSubmitPort),
@@ -206,6 +213,12 @@ function createRuntimeToolExecutor(
     subagentPort: runtime.subagentPort,
     coordinatorResponsePort: deps.coordinatorResponsePort,
     agentContactPort: runtime.agentContactPort,
+    // agent 会话打断端口（2026-11-29 InterruptAgent）：打断目标会话当前轮次；
+    // 与 agentContactPort 同门（agent-runtime 装配，独立 CLI 缺席 → 工具不注册）。
+    agentSessionControlPort: runtime.agentSessionControlPort,
+    // 待回复台账（2026-11-29 specs/pending-reply-queue.md）：ResolvePendingReply 依赖
+    // （deps 注入；独立 CLI 缺席 → 工具不注册）。
+    pendingReplyLedger: runtime.pendingReplyLedger,
     // 触发器 python 运行时端口（2026-11-22）：install_packages 依赖（bootstrap 注入
     // AgentRuntimeDeps；独立 CLI 缺席 → handler 报错引导）。
     triggerRuntimePort: deps.triggerRuntimePort,

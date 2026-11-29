@@ -56,6 +56,14 @@ export const systemStatusPayloadSchema = z.object({
    * 恒不带。布尔字段缺席时模型按"非 Contact 投递"理解，无需默认值。
    */
   replyExpected: z.boolean().optional(),
+  /**
+   * ContactAgent 投递专用（2026-11-29 回复绑定修订，docs/worker-session-model.md §2）：
+   * 发起方登记表的请求 id。接收方轮终态据此把"本轮输出是哪条请求的回复"钉死——
+   * 只结算本轮实际消费的输入所携带的请求（一问一答）；忙时入队的消息其请求保持
+   * 待答，由真正处理它的轮次应答。仅 Contact 投递携带；随排队/插话全链保真
+   * （systemStatus 本身就是保真通道，见 docs/message-origin.md 排队提升节）。
+   */
+  requestId: z.string().min(1).max(200).optional(),
 });
 
 export type SystemStatusPayload = z.infer<typeof systemStatusPayloadSchema>;

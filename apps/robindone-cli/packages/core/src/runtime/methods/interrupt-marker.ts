@@ -67,3 +67,32 @@ export async function appendInterruptMarker(
   }
   commitTurnRequestEntries(runtime, state.turnRequestState, [entry]);
 }
+
+/**
+ * 打断注记（2026-11-29 InterruptAgent 配套）：agent 间打断实际停住后，由 bootstrap
+ * stop handler 调用——落一条 reminder 消息说明谁停的、为什么（reason），让被打断方
+ * 下一轮知道等待更正指令。与轮内 marker 同源同形态（不移动对话指针、不起新轮），
+ * 但写入失败只记日志（调用方是 stop 命令，无取消错误需要上抛）。
+ */
+export async function appendInterruptNote(
+  this: AgentRuntimeInternal,
+  input: { text: string; traceContext?: TraceContext },
+): Promise<void> {
+  const traceContext = input.traceContext ?? this.rootTraceContext;
+  const entry: RuntimeMessageEntry = {
+    message: { role: "user", content: input.text },
+    metadata: { source: INTERRUPT_MARKER_SOURCE },
+  };
+  try {
+    await persistRuntimeReminderMessage.call(this, entry, traceContext, {
+      anchor: buildProjectionAnchor(traceContext, "synthetic"),
+    });
+  } catch (error) {
+    this.logger?.warn("Failed to persist interrupt note", {
+      ...traceContextToLogContext(traceContext),
+      errorMessage: error instanceof Error ? error.message : String(error),
+      event: "turn.interrupt_note.persist_failed",
+      module: "core.runtime",
+    });
+  }
+}

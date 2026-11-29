@@ -83,6 +83,7 @@ import {
   type Locale,
   type AppSettings,
   type appSettingsPatchSchema,
+  type WebRemoteControlWorkspaceTarget,
   PlatformChannels,
   ROBINDONE_ENV,
   ROBINDONE_PRODUCT_FLAVOR,
@@ -142,6 +143,7 @@ import {
   resolveExplicitStartupWorkspaceBootstrap,
 } from "./startupWorkspaceDeepLinkGate.js";
 import { createWebRemoteControlManager } from "./webRemoteControlManager.js";
+import { createLanRemoteControlController } from "./lanRemoteControl/index.js";
 import {
   createMobileLogSink,
   createWebRemoteControlDeviceStorage,
@@ -751,6 +753,12 @@ const UPDATE_STATUS_WINDOW_READY_HEIGHT = UPDATE_STATUS_WINDOW_PROGRESS_HEIGHT -
 const UPDATE_STATUS_WINDOW_TRAFFIC_LIGHT_POSITION = { x: 10, y: 10 } as const;
 const mainSettingService = createSettingService();
 const webRemoteControlCredentialService = createCredentialService();
+// LAN 常驻 auto-start 的边沿标记：OFF→ON（或启动时已开启且无持久化上下文）置 true，
+// 首个窗口 workspace 同步时以第一个可用项目拉起远控 runtime 后消费；不重试避免与用户"停止"打架。
+let lanRemoteControlAutoStartPending = false;
+// 各窗口最近一次同步的 workspace 快照（renderer 只在 tab 变化时发同步 IPC；
+// LAN 设置中途开启要靠这份缓存立即触发 auto-start，见 reconcileLanRemoteControlSettings）。
+const lastSyncedWebRemoteControlWorkspaces = new Map<number, WebRemoteControlWorkspaceTarget[]>();
 const appLaunchGate = createAppLaunchGate();
 const appLaunchCoordinator = createAppLaunchCoordinator(appLaunchGate);
 const appTelemetryCredentialService = createCredentialService();
@@ -941,6 +949,17 @@ const armsUserIdentitySync = createArmsUserIdentitySync({
   setUser: (user) => armsRum.setConfig("user", user),
 });
 const webRemoteControlAppVersion = ROBINDONE_VERSION || app.getVersion();
+// LAN 局域网远控控制器（正身 docs/web-remote-control/lan-remote-control.md）：
+// 生命周期 = 应用进程 × lanRemoteControlEnabled 设置；配对码走 credential 存储。
+const lanRemoteControlController = createLanRemoteControlController({
+  loadCredential: (key) => webRemoteControlCredentialService.load(key),
+  saveCredential: (key, value) => webRemoteControlCredentialService.save(key, value),
+  logger,
+  resourcesPath: process.resourcesPath,
+  deviceMid,
+  deviceName: hostname(),
+  appVersion: webRemoteControlAppVersion,
+});
 const defaultRobinDoneEndpointUrls = buildRobinDoneEndpointUrls(DEFAULT_ROBINDONE_ENDPOINT_ORIGIN, {
   appVersion: webRemoteControlAppVersion,
 });
@@ -984,6 +1003,13 @@ function getMobileLogSink(): MobileLogSink {
 const webRemoteControlManager = createWebRemoteControlManager({
   mobileLogSink: { append: (target, events) => getMobileLogSink().append(target, events) },
   getEndpointUrls: async () => {
+    // LAN 模式（正身 docs/web-remote-control/lan-remote-control.md §4）：
+    // 本地 mini-relay 激活时整个 V2 客户端栈指向桌面自己（device 走 loopback，二维码走 LAN IP）。
+    // 极小概率竞态（读取时服务器刚停）：LAN URL 缺失则回退云端推导，由 manager 报 relay-unavailable。
+    if (lanRemoteControlController.isLanModeActive()) {
+      const lanUrls = await lanRemoteControlController.buildEndpointUrls(webRemoteControlAppVersion);
+      if (lanUrls) return lanUrls;
+    }
     const derived = buildRobinDoneEndpointUrls(await resolveCurrentRobinDoneEndpointOrigin(), {
       appVersion: webRemoteControlAppVersion,
     });
@@ -1005,6 +1031,12 @@ const webRemoteControlManager = createWebRemoteControlManager({
   deviceName: hostname(),
   appVersion: webRemoteControlAppVersion,
   getLogin: async () => {
+    // LAN 合成身份：配对码作为 JWT 等价物使用，本地 mini-relay 校验它（spec §1.2/§4）。
+    // 返回 undefined 仅在配对码异常缺失时发生，manager 落 auth-required 等待下一次通知。
+    if (lanRemoteControlController.isLanModeActive()) {
+      const pairingCode = await lanRemoteControlController.getPairingCode();
+      return pairingCode ? { userId: "lan", jwt: pairingCode } : undefined;
+    }
     const userId = await loadRemoteControlUserId();
     const authorization = await loadRemoteControlAuthorization(userId);
     return authorization ? { userId, jwt: authorization.slice("Bearer ".length) } : undefined;
@@ -1108,7 +1140,11 @@ broadcastHub.onMobilePushEvent = (event) =>
 app
   .whenReady()
   .then(() => powerMonitor.on("resume", () => void webRemoteControlManager.refreshNotifications()));
-app.on("will-quit", () => webRemoteControlManager.disposeNotifications());
+app.on("will-quit", () => {
+  webRemoteControlManager.disposeNotifications();
+  // LAN mini-relay 随应用退出：停监听并释放全部手机连接（进程退出本身也会回收，这里保证可观测的干净关闭）。
+  void lanRemoteControlController.dispose().catch(() => {});
+});
 
 let forceUpdateMainWindowCreationBlocked = false;
 
@@ -1200,6 +1236,12 @@ function syncCloseToTrayOnWindows(value: unknown) {
 function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchema.parse>) {
   syncCloseToTrayOnWindows(patch.closeToTrayOnWindows);
 
+  // LAN 局域网远控开关/端口变化（spec §1.1）：启停本地服务器并联动远控 runtime。
+  // syncAppSettings 是同步 fire-and-forget 契约，LAN 侧的启停异步执行、错误只进日志。
+  if (patch.lanRemoteControlEnabled !== undefined || patch.lanRemoteControlPort !== undefined) {
+    void reconcileLanRemoteControlSettings(patch);
+  }
+
   if (typeof patch.keepAwakeWhileRunning === "boolean") {
     keepAwakeWhileRunning = patch.keepAwakeWhileRunning;
     reconcileKeepAwakeBlocker();
@@ -1233,6 +1275,88 @@ async function getAutoUpdatePreferences() {
   return {
     autoDownloadAndInstallUpdates: settings.autoDownloadAndInstallUpdates ?? false,
   };
+}
+
+/** LAN 远控设置联动：启停本地 mini-relay，并在 OFF→ON 边沿标记待自动开启。 */
+async function reconcileLanRemoteControlSettings(
+  patch: Pick<
+    ReturnType<typeof appSettingsPatchSchema.parse>,
+    "lanRemoteControlEnabled" | "lanRemoteControlPort"
+  >,
+): Promise<void> {
+  const settings = await mainSettingService.get();
+  const enabled =
+    patch.lanRemoteControlEnabled ?? settings.lanRemoteControlEnabled ?? false;
+  const wasActive = lanRemoteControlController.isLanModeActive();
+  try {
+    await lanRemoteControlController.applySettings({
+      lanRemoteControlEnabled: enabled,
+      lanRemoteControlPort: patch.lanRemoteControlPort ?? settings.lanRemoteControlPort,
+    });
+  } catch (error) {
+    logger.warn("[lan-remote-control] apply settings failed", error);
+    return;
+  }
+  if (enabled && !wasActive) {
+    lanRemoteControlAutoStartPending = true;
+    // Bugfix（2026-11-29 真机实测）：workspace 同步 IPC 只在 tab 变化时才从 renderer 发来，
+    // 应用运行中途开启设置不会再触发同步，auto-start 因此永远不执行——手机扫码只能
+    // 等待 30 秒后报桌面离线。这里用 main 缓存的最近一次 workspace 快照立即尝试拉起。
+    for (const win of getApplicationWindowsExcludingCuaIndicator()) {
+      if (win.isDestroyed()) continue;
+      const cached = lastSyncedWebRemoteControlWorkspaces.get(win.id);
+      if (cached?.length) {
+        void tryAutoStartLanRemoteControl(win.id, cached);
+        break;
+      }
+    }
+  }
+  if (!enabled) {
+    lanRemoteControlAutoStartPending = false;
+    // 开关关闭：停全部窗口远控 runtime（manager.stop 内部已清除"上次启用目标"，
+    // 下次打开开关由 auto-start / 弹窗"开启"重新建立）。
+    for (const win of getApplicationWindowsExcludingCuaIndicator()) {
+      if (!win.isDestroyed()) {
+        void webRemoteControlManager.stop(win.id).catch(() => {});
+      }
+    }
+  }
+}
+
+/**
+ * LAN 常驻 auto-start（spec §1.1）：设置开启后远控 runtime 随首个可用项目自动拉起，
+ * 手机随时扫码可连；一次性消费边沿标记，启动失败不重试（避免与用户"停止"打架）。
+ */
+async function tryAutoStartLanRemoteControl(
+  windowId: number,
+  workspaces: WebRemoteControlWorkspaceTarget[],
+): Promise<void> {
+  if (!lanRemoteControlAutoStartPending || !lanRemoteControlController.isLanModeActive()) return;
+  if (workspaces.length === 0) {
+    // 空快照不消费边沿标记：等 tab 恢复完成后的完整快照再拉起。
+    // 留日志：2026-11-29 真机排查时这里静默 return，导致"手机等待配对超时"没有任何日志线索。
+    logger.info(
+      "[lan-remote-control] auto-start skipped: workspace snapshot empty, waiting for tab restore",
+    );
+    return;
+  }
+  // 消费标记放在尝试前：无论成功失败都只试一次。
+  lanRemoteControlAutoStartPending = false;
+  if (webRemoteControlManager.getStatus(windowId).status !== "idle") return;
+  const candidate = workspaces.find((workspace) => workspace.kind === "local") ?? workspaces[0];
+  if (!candidate) return;
+  try {
+    await webRemoteControlManager.start(windowId, {
+      workspacePath: candidate.workspacePath,
+      workspaceIdentity: candidate.workspaceIdentity,
+      remoteSessionId: candidate.remoteSessionId,
+    });
+    logger.info(
+      `[lan-remote-control] auto-started remote control for window=${windowId} workspace=${candidate.workspacePath}`,
+    );
+  } catch (error) {
+    logger.warn("[lan-remote-control] auto-start failed", error);
+  }
 }
 
 async function setAutoDownloadAndInstallUpdates(enabled: boolean) {
@@ -2235,6 +2359,25 @@ app.whenReady().then(async () => {
     // 读取失败不影响启动，使用默认 homedir
   }
 
+  // LAN 局域网远控：数据目录 bootstrap 完成后再拉起，保证配对码 credential 落在最终目录。
+  // 启动失败不阻塞应用（设置页状态卡可见）；开启态且无持久化恢复目标时置 auto-start 边沿，
+  // 随首个 workspace 同步自动拉起 runtime；有恢复目标则交给 restorePreviouslyEnabled，避免双启动。
+  try {
+    const lanBootstrapSettings = await mainSettingService.get();
+    await lanRemoteControlController.initialize({
+      lanRemoteControlEnabled: lanBootstrapSettings.lanRemoteControlEnabled,
+      lanRemoteControlPort: lanBootstrapSettings.lanRemoteControlPort,
+    });
+    if (
+      lanRemoteControlController.isLanModeActive() &&
+      !lanBootstrapSettings.webRemoteControlLastEnabledContext
+    ) {
+      lanRemoteControlAutoStartPending = true;
+    }
+  } catch (error) {
+    logger.warn("[lan-remote-control] initialize failed", error);
+  }
+
   // scheduler 也会打开 tasks-index；等 Host 完成统一准备，避免在启动页出现前抢先迁移。
   configureDatabaseStartupQuit(() => {
     markExplicitQuit("database-startup-exit");
@@ -2500,8 +2643,24 @@ app.whenReady().then(async () => {
       runningAgentSessionCount: getRunningAgentSessionCount(),
     }),
     syncWebRemoteControlWorkspaces: (windowId, workspaces) => {
+      // 缓存最近快照：LAN 设置中途开启时（无新 tab 变化、不会再有同步 IPC），
+      // reconcileLanRemoteControlSettings 的 OFF→ON 边沿要用它立即拉起远控 runtime。
+      lastSyncedWebRemoteControlWorkspaces.set(windowId, workspaces);
       webRemoteControlManager.syncAvailableWorkspaces(windowId, workspaces);
       void webRemoteControlManager.restorePreviouslyEnabled(windowId, workspaces);
+      // LAN 常驻 auto-start：设置开启且尚无持久化恢复目标时，随首个可用项目拉起（spec §1.1）。
+      void tryAutoStartLanRemoteControl(windowId, workspaces);
+    },
+    getLanRemoteControlStatus: async () =>
+      lanRemoteControlController.buildLanRemoteControlStatus(
+        (await mainSettingService.get()).lanRemoteControlEnabled ?? false,
+      ),
+    rotateLanRemoteControlPairingCode: async () => {
+      // 轮换后旧收藏链接换取 token 即失败；状态带回新 connectUrl 供设置页/弹窗刷新展示。
+      await lanRemoteControlController.rotatePairingCode();
+      return lanRemoteControlController.buildLanRemoteControlStatus(
+        (await mainSettingService.get()).lanRemoteControlEnabled ?? false,
+      );
     },
     syncAppSettings: syncImmediateAppSettings,
     // 设置页置灰查询：monitor 带 stale 缓存，装完 AppIndicator 扩展重开设置页即可刷新。

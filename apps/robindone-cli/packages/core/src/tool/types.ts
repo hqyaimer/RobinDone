@@ -1,5 +1,6 @@
 import type { ToolSearchExecutionContext, ModelCallWrapper } from "@robindone/contracts";
 import type { McpToolUiDescriptor } from "@robindone/shared/mcp-apps";
+import type { PendingReplyLedger } from "../subagent/pending-reply.js";
 // ============================================================
 // Tool Types - Core tool types for registry and executor
 // ============================================================
@@ -9,6 +10,7 @@ import type {
   AutomationPort,
   BrowserControlPort,
   AgentContactPort,
+  AgentSessionControlPort,
   CoordinatorResponsePort,
   DynamicWorkflowRunPort,
   DynamicWorkflowSnippetPort,
@@ -179,6 +181,10 @@ export interface ToolExecutionContext {
   coordinatorResponsePort?: CoordinatorResponsePort;
   /** agent 消息端口（2026-11-19）：ContactAgent/WaitReply；master 主会话 + worker_child 注入。 */
   agentContactPort?: AgentContactPort;
+  /** agent 会话打断端口（2026-11-29）：InterruptAgent；与 agentContactPort 同门注入。 */
+  agentSessionControlPort?: AgentSessionControlPort;
+  /** 待回复台账（2026-11-29 specs/pending-reply-queue.md）：ResolvePendingReply 依赖；handler 按调用者会话过滤。 */
+  pendingReplyLedger?: PendingReplyLedger;
   /** 触发器 python 运行时端口（2026-11-22）：install_packages 反向请求到宿主引擎；缺席报错引导。 */
   triggerRuntimePort?: TriggerRuntimePort;
   /** 需求/审批/反馈面板端口（2026-11-24 MVP）：opsPanel/* 反向请求；缺席报错引导。 */

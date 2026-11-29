@@ -264,6 +264,9 @@ export function createInputFacade(deps: CreateInputFacadeDeps): InputFacade {
         ...(options?.intent?.queueItemId ? { pendingInputId: options.intent.queueItemId } : {}),
         ...(options?.inputId ? { inputId: options.inputId } : {}),
         ...(options?.queryId ? { queryId: options.queryId } : {}),
+        // 消息来源身份必须透传（2026-11-29 修复）：与 sendInput 的 spread 全量转发
+        // 不同，本 facade 逐字段白名单转发，漏 systemStatus 会让排队输入丢失归属。
+        ...(options?.systemStatus ? { systemStatus: options.systemStatus } : {}),
         traceContext: options?.traceContext ?? deps.traceContext,
       });
       if (result.kind === "queued") {
@@ -293,6 +296,8 @@ export function createInputFacade(deps: CreateInputFacadeDeps): InputFacade {
           pendingInputId: options?.intent?.queueItemId,
           input,
           toolDisallowlist: options?.toolDisallowlist,
+          // 消息来源身份透传（2026-11-29 修复），同 enqueueDeferredInput facade。
+          ...(options?.systemStatus ? { systemStatus: options.systemStatus } : {}),
           traceContext: options?.traceContext ?? deps.traceContext,
         });
         if (result.kind === "queued") {

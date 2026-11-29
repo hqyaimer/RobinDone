@@ -28,6 +28,16 @@ export function isWebRemoteControlOAuthCallback(url: URL): boolean {
   );
 }
 
+/**
+ * LAN 局域网远控入口（正身 docs/web-remote-control/lan-remote-control.md §5）：
+ * 桌面自托管页面在二维码/收藏链接里携带 `pair` 配对码，作为 JWT 等价物直连本地 mini-relay，
+ * 跳过 OAuth 登录门禁与设备列表。relay/token 地址本就按 `window.location.origin` 推导，传输层零改动。
+ */
+export function readWebRemoteControlLanPairingCode(url: URL): string | undefined {
+  const pairingCode = url.searchParams.get("pair")?.trim();
+  return pairingCode ? pairingCode : undefined;
+}
+
 const LAST_DEVICE_KEY = "robindone-web-remote-last-device-sid";
 const LAST_DEVICE_MID_KEY = "robindone-web-remote-last-device-mid";
 
@@ -90,7 +100,8 @@ export class WebRemoteControlEntry {
       this.options.onView({ kind: "callback" });
       return;
     }
-    if (!this.options.auth.getRobinDoneJwtToken()) {
+    const lanPairingCode = readWebRemoteControlLanPairingCode(url);
+    if (!lanPairingCode && !this.options.auth.getRobinDoneJwtToken()) {
       this.options.onView({ kind: "login" });
       return;
     }
@@ -100,6 +111,11 @@ export class WebRemoteControlEntry {
       return;
     }
     if (!params.deviceSid) {
+      // LAN 分支没有账号设备列表可查：链接缺 sid（被截断/旧桌面）直接给明确失败页。
+      if (lanPairingCode) {
+        this.options.onView({ kind: "failure", failure: { reason: "invalid-mobile-connection" } });
+        return;
+      }
       await this.openDevices(true);
       return;
     }
@@ -226,6 +242,11 @@ export class WebRemoteControlEntry {
     failure: WebRemoteControlFailure,
   ): Promise<void> {
     this.reset();
+    // LAN 分支没有账号设备列表（手机侧请求会 401）：桌面断开即明确失败，不做 MID 接续。
+    if (readWebRemoteControlLanPairingCode(new URL(this.options.getHref()))) {
+      this.options.onView({ kind: "failure", failure });
+      return;
+    }
     const { signal } = this.scope;
     const jwt = this.options.auth.getRobinDoneJwtToken();
     if (!jwt) return this.switchAccount();
@@ -263,6 +284,11 @@ export class WebRemoteControlEntry {
 
   async chooseOtherDevice(): Promise<void> {
     this.reset();
+    // LAN 分支没有设备列表页：按当前链接原样重试一次（桌面恢复在线后即可配对）。
+    if (readWebRemoteControlLanPairingCode(new URL(this.options.getHref()))) {
+      await this.start();
+      return;
+    }
     const url = new URL(this.options.getHref());
     for (const key of ["sid", "mid", "name", "hash", "t"]) url.searchParams.delete(key);
     this.options.replaceHref(url.href);
@@ -284,20 +310,22 @@ export class WebRemoteControlEntry {
   ): void {
     this.reset();
     const { signal } = this.scope;
+    // LAN 分支：配对码从链接读取，作为 JWT 等价物换取一次性 WS token（正身 lan-remote-control.md §5）。
+    const lanPairingCode = readWebRemoteControlLanPairingCode(new URL(this.options.getHref()));
     // 接续出的连接配对前不能再接续，避免新目标立即失败时在 SID 间循环；配对成功后恢复。
     let resolveLostTarget = canResolveLostTarget;
     this.options.connect({
       params,
       signal,
       getToken: async (tokenSignal) => {
-        const jwt = this.options.auth.getRobinDoneJwtToken();
+        const jwt = lanPairingCode ?? this.options.auth.getRobinDoneJwtToken();
         if (!jwt) throw new WebRemoteControlV2ConnectionError("auth-required");
         try {
           return await this.options.token(jwt, tokenSignal);
         } catch (error) {
           // Bugfix: 401 只否定这次请求用的 JWT。请求在途时其他标签页写入了新 JWT，旧实现仍按 401
           // 登出，把新登录一起清掉并回登录页；这里改为可重试，transport 下一轮读取新 JWT 重新申请。
-          const current = this.options.auth.getRobinDoneJwtToken();
+          const current = lanPairingCode ?? this.options.auth.getRobinDoneJwtToken();
           if (
             error instanceof WebRemoteControlV2ConnectionError &&
             error.reason === "auth-required" &&
@@ -315,8 +343,11 @@ export class WebRemoteControlEntry {
       },
       onFailure: (failure) => {
         if (signal.aborted) return;
-        if (failure.reason === "auth-required") void this.switchAccount();
-        else if (resolveLostTarget && LOST_TARGET_FAILURES.has(failure.reason))
+        if (failure.reason === "auth-required") {
+          // LAN 配对码失效（轮换/错误）不是账号问题：直接失败页，不引导登录。
+          if (lanPairingCode) this.options.onView({ kind: "failure", failure });
+          else void this.switchAccount();
+        } else if (resolveLostTarget && LOST_TARGET_FAILURES.has(failure.reason))
           void this.resolveLostTarget(params, failure);
         else this.options.onView({ kind: "failure", failure });
       },

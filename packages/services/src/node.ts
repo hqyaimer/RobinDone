@@ -2540,6 +2540,22 @@ export function createLocalServices(options: {
           return project?.id;
         },
       }),
+    // InterruptAgent 打断（2026-11-29）：stopSessionTurn 反向请求 → 任务服务（v4 stop
+    // 链收口；与 agentContactDispatchExecutor 同款晚绑定 task service）。
+    agentContactStopTurnExecutor: async (request) => {
+      const taskService = lateBoundRobinDoneTaskService;
+      if (!taskService?.stopSessionTurn) {
+        return { status: "failed" as const, message: "stopSessionTurn is unavailable" };
+      }
+      return taskService.stopSessionTurn({
+        taskId: request.targetSessionId,
+        workspacePath: request.workspacePath,
+        workspaceIdentity: request.workspaceIdentity,
+        remoteSessionId: request.remoteSessionId,
+        callerDisplayName: request.callerDisplayName,
+        ...(request.reason ? { reason: request.reason } : {}),
+      });
+    },
     // 触发器 python 运行时安装（2026-11-22）：install_packages 反向请求 → 触发器引擎
     // （引擎在 agent service 之前创建，闭包直引；分钟级 pip 在途，协议无逐请求超时）。
     triggerRuntimeInstallPackagesExecutor: async ({ workspacePath, packages }) =>

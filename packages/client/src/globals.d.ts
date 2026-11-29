@@ -109,6 +109,10 @@ declare global {
       stopWebRemoteControl(): Promise<void>;
       /** 查询当前窗口 Web 远程控制状态 */
       getWebRemoteControlStatus(): Promise<WebRemoteControlStatus>;
+      /** 查询 LAN 局域网远控服务器状态（正身 docs/web-remote-control/lan-remote-control.md） */
+      getLanRemoteControlStatus?(): Promise<import("@robindone/shared").LanRemoteControlStatus>;
+      /** 轮换 LAN 远控配对码并返回刷新后的状态（旧收藏链接立即失效） */
+      rotateLanRemoteControlPairingCode?(): Promise<import("@robindone/shared").LanRemoteControlStatus>;
       /** 订阅当前窗口 Web 远程控制状态变化 */
       onWebRemoteControlStatusChanged?(
         handler: (status: WebRemoteControlStatus) => void,

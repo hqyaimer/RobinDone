@@ -33,6 +33,7 @@ export type {
   RemoteWorkspaceSessionEntry,
   PersistedWorkspaceSessionEntry,
   RobinDoneProjectEntry,
+  LanRemoteControlStatus,
 } from "./protocol.js";
 export type { WorkspacePurpose } from "./workspacePurpose.js";
 export { DEFAULT_LOCALE } from "./protocol.js";

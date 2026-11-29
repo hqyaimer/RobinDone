@@ -2708,6 +2708,7 @@ const enUS: Record<string, string> = {
   "webRemoteControl.authRequired.description":
     "Sign in to control this computer from your phone. Use the same account on both devices.",
   "webRemoteControl.authRequired.login": "Sign in",
+  "webRemoteControl.projectSwitchFailed": "Failed to open the project. Please try again.",
   "webRemoteControl.title": "Mobile remote control",
   "webRemoteControl.description":
     "Scan the QR code or open the link on your phone to control this workspace.",
@@ -2774,6 +2775,10 @@ const enUS: Record<string, string> = {
     "Could not start mobile remote control. Try again from desktop.",
   "webRemoteControl.copyLink": "Copy link",
   "webRemoteControl.copyLink.copied": "Remote control link copied",
+  "webRemoteControl.rotatePairingCode": "Regenerate pairing code",
+  "webRemoteControl.rotatePairingCode.success":
+    "Pairing code regenerated; old saved links no longer work",
+  "webRemoteControl.rotatePairingCode.failed": "Failed to rotate pairing code: {error}",
   "webRemoteControl.copyLinkFailed": "Could not copy remote control link: {error}",
   "webRemoteControl.refreshQr": "Refresh QR",
   "webRemoteControl.refreshQr.confirmTitle": "Refresh QR code?",
@@ -5673,6 +5678,26 @@ const enUS: Record<string, string> = {
   "settings.triggers.pythonRuntime.available": "Available",
   "settings.triggers.pythonRuntime.availableSystem": "Available (system Python fallback)",
   "settings.triggers.pythonRuntime.unavailable": "Unavailable: {error}",
+  "settings.lanRemoteControl.title": "LAN Remote Control",
+  "settings.lanRemoteControl.enable": "Enable LAN remote control",
+  "settings.lanRemoteControl.enableDescription":
+    "Let phone browsers on the same LAN connect directly to this machine to view and control project sessions; the service stays resident and remote control activates automatically once any project is open. The link uses 127.0.0.1 — replace the IP with this machine's LAN address when connecting from a phone.",
+  "settings.lanRemoteControl.port": "Listen port",
+  "settings.lanRemoteControl.portDescription":
+    "Local service listen port (default 43112); if occupied, an ephemeral port is used — the running status shows the actual port.",
+  "settings.lanRemoteControl.status": "Status",
+  "settings.lanRemoteControl.status.disabled": "Disabled",
+  "settings.lanRemoteControl.status.starting":
+    "Service not running (startup may have failed; try another port)",
+  "settings.lanRemoteControl.status.running": "Running on port {port}",
+  "settings.lanRemoteControl.status.error": "Failed to start: {error}",
+  "settings.lanRemoteControl.status.unavailable": "Not supported on this platform (desktop only)",
+  "settings.lanRemoteControl.copyLink": "Copy phone link",
+  "settings.lanRemoteControl.copied": "Link copied (includes pairing code)",
+  "settings.lanRemoteControl.copyFailed": "Copy failed",
+  "settings.lanRemoteControl.rotate": "Regenerate pairing code",
+  "settings.lanRemoteControl.rotated": "Pairing code regenerated; old saved links no longer work",
+  "settings.lanRemoteControl.rotateFailed": "Failed to rotate pairing code",
   "settings.workspaceFileSearch.title": "Workspace Search Scope",
   "settings.workspaceFileSearch.description":
     "Edit .robindoneignore rules (gitignore syntax) that scope workspace file search. Takes effect on the next search after saving.",

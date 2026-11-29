@@ -167,6 +167,10 @@ export const commandPayloadSchemas = {
   stop: z.object({
     // 来自 activeWorks；CLI 用它拒绝会误杀后续无关执行的迟到 Stop。
     expectedForegroundExecutionId: z.string().min(1).optional(),
+    // 打断注记（2026-11-29 InterruptAgent 配套）：随 host 发起的 agent 打断下发，
+    // 实际停住（非 idle）才落目标会话 reminder（谁停的 + 原因，等待更正指令）。
+    // 用户 UI 停止不传——注记语义只属于 agent 间打断。
+    note: z.string().min(1).max(2_000).optional(),
   }),
   // compact 是输入型维护命令：idle 时立即执行，busy/held 时进入 FIFO。
   // 因为 admission 与当前 revision 无关，不走 CAS；sourceCommandId 提供幂等边界。

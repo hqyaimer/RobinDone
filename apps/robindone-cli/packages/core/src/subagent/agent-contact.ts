@@ -43,6 +43,19 @@ export interface AgentContactLogger {
   warn?(message: string, context?: Record<string, unknown>): void;
 }
 
+/**
+ * 待回复台账的端口侧窄接口（2026-11-29 specs/pending-reply-queue.md）：端口只在 submit
+ * 投递成功后调 resolveByContact 做定向销账。刻意用结构化窄类型而不是 import
+ * PendingReplyLedger 类——台账模块要 import 本模块的条目/结算类型，双向 import 会被
+ * architecture:check 判循环依赖；结构兼容（PendingReplyLedger 天然满足本接口）。
+ */
+export interface AgentContactPendingReplySink {
+  resolveByContact(input: {
+    debtor: { sessionId: string; agentId?: string };
+    targetSessionId: string;
+  }): string[];
+}
+
 interface AgentContactWaiterHandle {
   resolve(result: AgentContactWaitResult): void;
   reject(error: unknown): void;
@@ -63,18 +76,30 @@ interface AgentContactEntry {
   requestId: string;
   sender: AgentContactSide;
   receiver: AgentContactSide;
+  /** 请求正文预览（截断到上限；待回复台账的提醒索引用，2026-11-29）。 */
+  message?: string;
   createdAt: number;
   settled: boolean;
   /** pending waiters（WaitReply 可并发多次）。 */
   waiters: AgentContactWaiterHandle[];
 }
 
-/** 注入回调可见的条目切片（不含等待者簿记）。 */
+/** 注入/结算回调可见的条目切片（不含等待者簿记）。 */
 export interface AgentContactEntryView {
   requestId: string;
   sender: AgentContactSide;
   receiver: AgentContactSide;
+  /** 请求正文预览（缺席 = 旧条目/截断前未随行）。 */
+  message?: string;
+  /** 请求登记时刻（台账记录 createdAt 取它）。 */
+  createdAt: number;
 }
+
+/** 登记条目正文预览上限：台账记录只做提醒索引，完整原文在接收端会话历史里。 */
+export const AGENT_CONTACT_MESSAGE_PREVIEW_MAX_CHARS = 1000;
+
+/** 合成解约原因（待回复台账据此决定生成欠回复记录还是死信销账，2026-11-29）。 */
+export type AgentContactSyntheticReason = "takeover" | "turn_failed" | "session_closed";
 
 // ---- 持久化（2026-11-22 needReply 回复静默丢失修复，docs/trigger-system.md 实施修订节） ----
 // 登记表随进程存活；共享实例挂持久化钩子后，未结算条目落盘，进程重启恢复时逐条
@@ -87,6 +112,8 @@ export interface AgentContactPersistedEntry {
   createdAt: number;
   sender: AgentContactSide;
   receiver: AgentContactSide;
+  /** 请求正文预览（2026-11-29 待回复台账；旧盘文件无此字段，读兼容为可选）。 */
+  message?: string;
 }
 
 export interface AgentContactPersistencePort {
@@ -112,7 +139,18 @@ export interface AgentContactResolvedReply {
 
 export interface AgentContactSyntheticInput extends AgentContactResolvedReply {
   receiverDisplayName: string;
+  /** 解约原因（2026-11-29 待回复台账）：takeover/turn_failed 生成欠回复记录；session_closed 死信销账。 */
+  reason: AgentContactSyntheticReason;
 }
+
+/** 结算事件（待回复台账订阅，2026-11-29）：真回复 → 按 requestId 销账；合成解约 → 生成欠回复记录或死信。 */
+export interface AgentContactSettlementEvent {
+  entry: AgentContactEntryView;
+  kind: "reply" | "synthetic";
+  reason?: AgentContactSyntheticReason;
+}
+
+export type AgentContactSettlementSubscriber = (event: AgentContactSettlementEvent) => void;
 
 /** 登记表容量护栏：进程内 Map 只增不减会泄漏，超限淘汰最老的已结算条目。 */
 const MAX_AGENT_CONTACT_ENTRIES = 512;
@@ -138,12 +176,17 @@ export class AgentContactRegistry {
     requestId: string;
     sender: AgentContactSide;
     receiver: AgentContactSide;
+    /** 请求正文预览（两个端口都随 request.message 原文，登记时截断到预览上限）。 */
+    message?: string;
   }): void {
     this.evictIfNeeded();
     this.entries.set(input.requestId, {
       requestId: input.requestId,
       sender: input.sender,
       receiver: input.receiver,
+      ...(input.message !== undefined
+        ? { message: truncateContactMessagePreview(input.message) }
+        : {}),
       createdAt: Date.now(),
       settled: false,
       waiters: [],
@@ -258,6 +301,7 @@ export class AgentContactRegistry {
         createdAt: entry.createdAt,
         sender: entry.sender,
         receiver: entry.receiver,
+        ...(entry.message !== undefined ? { message: entry.message } : {}),
       });
     }
     return snapshot;
@@ -294,7 +338,13 @@ export class AgentContactRegistry {
       count: entries.length,
     });
     return entries.map((persisted) => ({
-      entry: { requestId: persisted.requestId, sender: persisted.sender, receiver: persisted.receiver },
+      entry: {
+        requestId: persisted.requestId,
+        sender: persisted.sender,
+        receiver: persisted.receiver,
+        ...(persisted.message !== undefined ? { message: persisted.message } : {}),
+        createdAt: persisted.createdAt,
+      },
       text: agentContactRestartInterruptedReply(persisted.receiver.displayName),
     }));
   }
@@ -302,36 +352,114 @@ export class AgentContactRegistry {
   /**
    * 轮终态捕获：按接收端身份（任务 agentId 或会话 id）结算全部在途 needReply 请求。
    * 返回结算条数（调用方据此抑制任务完成通知——回复捕获取代之）。
+   *
+   * 2026-11-29 回复绑定修订（docs/worker-session-model.md §2）：轮终态捕获的主路径
+   * 改用 {@link resolveReceiverRepliesForRequests}（一问一答——只结算本轮实际消费的
+   * 请求）；本方法保留给无消费绑定信息的捕获点（legacy worker_child runner）。
    */
   resolveReceiverReplies(input: {
     receiverAgentId?: string;
     receiverSessionId?: string;
     reply: AgentContactResolvedReply;
   }): number {
-    return this.settleMatching(input.receiverAgentId, input.receiverSessionId, (entry) => ({
-      status: "replied" as const,
-      requestId: entry.requestId,
-      text: input.reply.text,
-      ...(input.reply.sourceSessionId ? { sessionId: input.reply.sourceSessionId } : {}),
-    }));
+    return this.settleMatching(
+      input.receiverAgentId,
+      input.receiverSessionId,
+      (entry) => ({
+        status: "replied" as const,
+        requestId: entry.requestId,
+        text: input.reply.text,
+        ...(input.reply.sourceSessionId ? { sessionId: input.reply.sourceSessionId } : {}),
+      }),
+      { kind: "reply" },
+    );
   }
 
   /**
-   * 合成回复解除（用户接管 / 轮次失败）：与捕获同路径，text 换成定死英文说明，
-   * synthesized=true 标注非接收端原文。
+   * 轮终态定向捕获（2026-11-29 一问一答结算）：只结算 `requestIds` 命中的在途请求——
+   * 即接收方**本轮实际消费的输入**所对应的 ContactAgent 请求（请求 id 经投递的
+   * `<system-status>.requestId` 随输入进 entry metadata，忙时排队/插话全链保真）。
+   * 忙时入队、尚未被任何轮次消费的消息，其请求保持待答，由真正处理它的轮次应答；
+   * 这消除了旧"按接收方结算全部在途"语义下，排队消息的请求被先完成轮次的输出
+   * 抢答（同一回复注入两次）的错配。requestIds 为空 = 本轮未消费任何 Contact
+   * 请求 → 结算 0 条（不回退旧语义，避免抢答回归）。
+   */
+  resolveReceiverRepliesForRequests(input: {
+    receiverAgentId?: string;
+    receiverSessionId?: string;
+    requestIds: readonly string[];
+    reply: AgentContactResolvedReply;
+  }): number {
+    if (input.requestIds.length === 0) return 0;
+    const requestIdSet = new Set(input.requestIds);
+    return this.settleMatching(
+      input.receiverAgentId,
+      input.receiverSessionId,
+      (entry) => ({
+        status: "replied" as const,
+        requestId: entry.requestId,
+        text: input.reply.text,
+        ...(input.reply.sourceSessionId ? { sessionId: input.reply.sourceSessionId } : {}),
+      }),
+      { kind: "reply" },
+      (entry) => requestIdSet.has(entry.requestId),
+    );
+  }
+
+  /**
+   * 合成回复解除（用户接管 / 轮次失败 / 会话关闭）：与捕获同路径，text 换成定死英文说明，
+   * synthesized=true 标注非接收端原文。reason 随结算事件广播给台账（2026-11-29）。
    */
   resolveReceiverSynthetic(input: {
     receiverAgentId?: string;
     receiverSessionId?: string;
     synthetic: AgentContactSyntheticInput;
   }): number {
-    return this.settleMatching(input.receiverAgentId, input.receiverSessionId, (entry) => ({
-      status: "replied" as const,
-      requestId: entry.requestId,
-      text: input.synthetic.text,
-      synthesized: true,
-      ...(input.receiverSessionId ? { sessionId: input.receiverSessionId } : {}),
-    }));
+    return this.settleMatching(
+      input.receiverAgentId,
+      input.receiverSessionId,
+      (entry) => ({
+        status: "replied" as const,
+        requestId: entry.requestId,
+        text: input.synthetic.text,
+        synthesized: true,
+        ...(input.receiverSessionId ? { sessionId: input.receiverSessionId } : {}),
+      }),
+      { kind: "synthetic", reason: input.synthetic.reason },
+    );
+  }
+
+  /**
+   * 轮失败/取消的定向合成解约（2026-11-29 方案 B 用户裁决，docs/worker-session-model.md
+   * §2）：只结算 `requestIds` 命中的在途请求——即失败/被打断轮**实际消费的输入**所对应的
+   * ContactAgent 请求（欠回复义务成立，台账生成 pending 记录）。忙时入队、尚未被消费的
+   * 请求**保持存活**：其消息仍在队列里，由真正处理它的轮次按 `<system-status>.requestId`
+   * 绑定自动答复——不提前合成解约（旧全量语义会把排队请求也解约，后续轮的输出无处投递，
+   * 只能靠提醒→补答兜底）。requestIds 为空 = 本轮未消费任何 Contact 请求 → 结算 0 条。
+   * 用户接管（真实用户 prompt 起跑，runtime-command-queue）与会话关闭（closeOwnedWork）
+   * 维持全量解约，不走本方法。
+   */
+  resolveReceiverSyntheticForRequests(input: {
+    receiverAgentId?: string;
+    receiverSessionId?: string;
+    requestIds: readonly string[];
+    synthetic: AgentContactSyntheticInput;
+  }): number {
+    if (input.requestIds.length === 0) return 0;
+    const requestIdSet = new Set(input.requestIds);
+    return this.settleMatching(
+      input.receiverAgentId,
+      input.receiverSessionId,
+      (entry) => ({
+        status: "replied" as const,
+        requestId: entry.requestId,
+        text: input.synthetic.text,
+        synthesized: true,
+        ...(input.receiverSessionId ? { sessionId: input.receiverSessionId } : {}),
+      }),
+      { kind: "synthetic", reason: input.synthetic.reason },
+      (entry) => requestIdSet.has(entry.requestId),
+    );
   }
 
   /**
@@ -349,6 +477,15 @@ export class AgentContactRegistry {
     this.unwaitedReplySubscribers.push(subscriber);
   }
 
+  /**
+   * 结算事件订阅（2026-11-29 待回复台账）：每次条目结算（真回复或合成解约）广播一次，
+   * bootstrap 在装配点挂台账订阅——core 不感知台账存在。与无等待者注入订阅相互独立
+   * （一个是交付路径，一个是义务记账路径）。
+   */
+  addSettlementSubscriber(subscriber: AgentContactSettlementSubscriber): void {
+    this.settlementSubscribers.push(subscriber);
+  }
+
   private readonly unwaitedReplySubscribers: Array<
     (
       entry: AgentContactEntryView,
@@ -357,10 +494,42 @@ export class AgentContactRegistry {
     ) => boolean
   > = [];
 
+  private readonly settlementSubscribers: AgentContactSettlementSubscriber[] = [];
+
+  private notifySettled(entry: AgentContactEntry, kind: "reply" | "synthetic", reason?: AgentContactSyntheticReason): void {
+    if (this.settlementSubscribers.length === 0) return;
+    const event: AgentContactSettlementEvent = {
+      entry: {
+        requestId: entry.requestId,
+        sender: entry.sender,
+        receiver: entry.receiver,
+        ...(entry.message !== undefined ? { message: entry.message } : {}),
+        createdAt: entry.createdAt,
+      },
+      kind,
+      ...(reason !== undefined ? { reason } : {}),
+    };
+    for (const subscriber of this.settlementSubscribers) {
+      try {
+        subscriber(event);
+      } catch (error: unknown) {
+        // 台账故障不反噬登记表结算（义务记账是叠加层；fail-safe 与持久化同纪律）。
+        this.logWarn("AgentContact settlement subscriber failed", {
+          event: "agent_contact.settlement_subscriber_failed",
+          module: "core.subagent",
+          requestId: entry.requestId,
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+
   private settleMatching(
     receiverAgentId: string | undefined,
     receiverSessionId: string | undefined,
     buildResult: (entry: AgentContactEntry) => AgentContactWaitResult,
+    settlement?: { kind: "reply" | "synthetic"; reason?: AgentContactSyntheticReason },
+    entryPredicate?: (entry: AgentContactEntry) => boolean,
   ): number {
     let settledCount = 0;
     for (const entry of this.entries.values()) {
@@ -369,8 +538,12 @@ export class AgentContactRegistry {
       const matchesSession =
         receiverSessionId !== undefined && entry.receiver.sessionId === receiverSessionId;
       if (!matchesAgent && !matchesSession) continue;
+      if (entryPredicate && !entryPredicate(entry)) continue;
       entry.settled = true;
       settledCount++;
+      if (settlement) {
+        this.notifySettled(entry, settlement.kind, settlement.reason);
+      }
       const result = buildResult(entry);
       if (entry.waiters.length > 0) {
         for (const waiter of [...entry.waiters]) {
@@ -459,6 +632,12 @@ export function createContactRequestId(): string {
   return `contact_${randomUUID()}`;
 }
 
+/** 正文预览截断（台账记录只做提醒索引；超出上限尾部以省略号标注）。 */
+function truncateContactMessagePreview(message: string): string {
+  if (message.length <= AGENT_CONTACT_MESSAGE_PREVIEW_MAX_CHARS) return message;
+  return `${message.slice(0, AGENT_CONTACT_MESSAGE_PREVIEW_MAX_CHARS)}…`;
+}
+
 /**
  * master 侧自建端口的 runtime 形态判定（2026-11-19 定形，2026-11-20 同构化后核实）：
  * ContactAgent 层级边界 = master↔worker，只有主会话形态（interactive 及 fork/
@@ -506,6 +685,12 @@ export interface MasterAgentContactPortOptions {
     signal: AbortSignal;
     traceContext: TraceContext;
   }) => Promise<void>;
+  /**
+   * 待回复台账（2026-11-29）：投递成功后若本会话有欠该目标会话的 pending 记录，定向补答
+   * 即自动销账（登记条目早已合成解约，本轮输出不会被自动路由，显式投递是唯一送达路径）。
+   * 缺席 = 台账未装配（独立 CLI），跳过销账。窄接口见 {@link AgentContactPendingReplySink}。
+   */
+  pendingReplyLedger?: AgentContactPendingReplySink;
 }
 
 /**
@@ -631,6 +816,8 @@ export function createMasterAgentContactPort(
           fromSessionId: options.sessionId,
           senderKind: "master",
           senderDisplayName: "master",
+          // 回复绑定（2026-11-29）：请求 id 随投递进接收方 <system-status>，一问一答结算。
+          ...(request.needReply ? { requestId: request.requestId } : {}),
           message: request.message,
           needReply: request.needReply,
           trace: request.trace,
@@ -657,9 +844,18 @@ export function createMasterAgentContactPort(
         workerSessionId: delivered.sessionId,
         needReply: request.needReply,
       });
+      // 定向补答销账（2026-11-29 待回复台账）：登记条目早已合成解约的欠回复，靠显式
+      // ContactAgent 送达——投递成功即视为对该请求方的补答，销其名下全部 pending 记录。
+      if (delivered.sessionId) {
+        options.pendingReplyLedger?.resolveByContact({
+          debtor: { sessionId: options.sessionId },
+          targetSessionId: delivered.sessionId,
+        });
+      }
       if (request.needReply) {
         options.contacts.register({
           requestId: request.requestId,
+          message: request.message,
           sender: {
             kind: "master",
             agentId: options.sessionId,
@@ -701,6 +897,8 @@ export interface WorkerAgentContactPortOptions {
   /** Host 投递通道；缺席 = 无 Host 的独立 CLI（worker 无法回联 master）。 */
   dispatch: AgentSessionDispatchPort;
   contacts: AgentContactRegistry;
+  /** 待回复台账（2026-11-29，语义同 master port options.pendingReplyLedger）。 */
+  pendingReplyLedger?: AgentContactPendingReplySink;
   logger?: AgentContactLogger;
 }
 
@@ -753,6 +951,8 @@ export function createWorkerAgentContactPort(
           senderKind: "worker",
           senderId: options.workerId,
           senderDisplayName: options.workerName,
+          // 回复绑定（2026-11-29）：同 master port。
+          ...(request.needReply ? { requestId: request.requestId } : {}),
           message: request.message,
           needReply: request.needReply,
         });
@@ -778,9 +978,18 @@ export function createWorkerAgentContactPort(
         masterSessionId: delivered.sessionId,
         needReply: request.needReply,
       });
+      // 定向补答销账（2026-11-29 待回复台账）：worker 对 master 的欠回复靠显式
+      // ContactAgent(sessionId=master 会话) 补答，投递成功即销该请求方名下全部 pending 记录。
+      if (delivered.sessionId) {
+        options.pendingReplyLedger?.resolveByContact({
+          debtor: { sessionId: options.sessionId, agentId: options.workerId },
+          targetSessionId: delivered.sessionId,
+        });
+      }
       if (request.needReply) {
         options.contacts.register({
           requestId: request.requestId,
+          message: request.message,
           sender: {
             kind: "worker",
             agentId: options.workerId,

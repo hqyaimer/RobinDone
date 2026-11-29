@@ -263,6 +263,24 @@ export interface IRobinDoneTaskService {
     executionId: string;
   }): Promise<void>;
 
+  /**
+   * InterruptAgent 打断（2026-11-29，docs/worker-session-model.md §2 配套节）：打断目标
+   * 会话当前轮次、会话保留。Host 按目标会话权威快照发 v4 stop envelope（带 fresh
+   * expectedForegroundExecutionId；reason 随 additive note 进目标会话注记）。
+   * agentContact/stopSessionTurn 反向请求的执行体。
+   */
+  stopSessionTurn?(params: {
+    taskId: string;
+    workspacePath: string;
+    workspaceIdentity?: string;
+    remoteSessionId?: string;
+    callerDisplayName: string;
+    reason?: string;
+  }): Promise<{
+    status: "interrupted" | "idle" | "not_found" | "rejected";
+    message?: string;
+  }>;
+
   /** 从 CLI 权威快照读取群任务切换的阻塞原因；空闲时返回 null。 */
   getBotGroupTaskBlockReason?(params: {
     taskId: string;

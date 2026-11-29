@@ -147,11 +147,16 @@ export function ConversationDraftSuggestedPromptsContainer({
     () =>
       (proactive ? recommendedItems : allItems).filter(
         (item) =>
-          !item.actions?.some(
+          // RobinDone(2026-11-29): 闲时任务页只应随上游灰度配置显隐，但 Client Scenes
+          // 下发的 NAVIGATE:AUTOMATIONS:OFFPEAK 推荐项（「闲时任务」chip）是一条不受
+          // 本端灰度门控的固定入口，会把已隐藏的 Automations「闲时任务」页重新拉起。
+          // 草稿推荐里直接过滤该类导航项；定时任务导航项（NAVIGATE:AUTOMATIONS）不受影响。
+          !item.actions?.includes(DRAFT_SUGGESTED_PROMPT_NAVIGATE_AUTOMATIONS_OFFPEAK) &&
+          (!item.actions?.some(
             (action) =>
               action === DRAFT_SUGGESTED_PROMPT_NAVIGATE_AUTOMATIONS ||
               action === DRAFT_SUGGESTED_PROMPT_NAVIGATE_AUTOMATIONS_OFFPEAK,
-          ) || Boolean(onOpenAutomations),
+          ) || Boolean(onOpenAutomations)),
       ),
     [allItems, onOpenAutomations, proactive, recommendedItems],
   );

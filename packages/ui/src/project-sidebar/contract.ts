@@ -102,8 +102,17 @@ export interface ProjectSidebarProps {
   onCreateConversationTask: () => void;
   onCreateConversationTaskOnSource?: (sourceServerId: string) => void;
   onOpenFolderFromWorkspaceMenu: () => void;
-  /** RobinDone 项目列表导航：项目行点击 → 打开/激活该项目工作区（Root 的 handleSelectProject）。 */
-  onOpenProject?: (workspacePath: string) => void;
+  /**
+   * RobinDone 项目列表导航：项目行点击 → 打开/激活该项目工作区（Root 的 handleSelectProject）。
+   * 第二参数 project 供手机 Web 远控走 switchWorkspace 的 project 意图（可打开未打开的项目）；
+   * 桌面 handler 只收第一参，类型天然兼容。
+   */
+  onOpenProject?: (
+    workspacePath: string,
+    project?: { projectId: string; hostId?: string },
+  ) => void;
+  /** 手机 Web 远控：bridge 重挂后初始直接进入当前 bridge 项目的智能体页（intent "agent-page"）。 */
+  initialEnterActiveProject?: boolean;
   onOpenRemoteWorkspace?: AppProps["onOpenRemoteWorkspace"];
   webRemoteControlWorkspaceSwitcher?: import("@/root/types.js").WebRemoteControlWorkspaceSwitcherApi;
   theme: Theme;

@@ -299,6 +299,11 @@ contextBridge.exposeInMainWorld("robindone", {
   stopWebRemoteControl: (): Promise<void> =>
     ipcRenderer.invoke(PlatformChannels.StopWebRemoteControl),
   getWebRemoteControlStatus: () => ipcRenderer.invoke(PlatformChannels.GetWebRemoteControlStatus),
+  // LAN 局域网远控（正身 docs/web-remote-control/lan-remote-control.md）：设置页/弹窗专用。
+  getLanRemoteControlStatus: (): Promise<import("@robindone/shared").LanRemoteControlStatus> =>
+    ipcRenderer.invoke(PlatformChannels.GetLanRemoteControlStatus),
+  rotateLanRemoteControlPairingCode: (): Promise<import("@robindone/shared").LanRemoteControlStatus> =>
+    ipcRenderer.invoke(PlatformChannels.RotateLanRemoteControlPairingCode),
   onWebRemoteControlStatusChanged: (
     callback: (status: WebRemoteControlStatus) => void,
   ): (() => void) => {

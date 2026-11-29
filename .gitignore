@@ -112,3 +112,6 @@ __pycache__/
 .husky/_/
 # 上游 ZCode 只读参考基线（原记录在 .git/info/exclude 仅本机生效，挪入共享 ignore 随仓库走）。
 /reference/
+# LAN 局域网远控手机页构建产物（build:web-remote-control:lan stage 产物，随包不入库；
+# 正身 docs/web-remote-control/lan-remote-control.md §6）。
+/packages/desktop/build/remote-frontend/

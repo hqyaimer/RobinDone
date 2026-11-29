@@ -106,6 +106,11 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [botsDialogOpen, setBotsDialogOpen] = useState(false);
   const [botEntryProvider, setBotEntryProvider] = useState<RemoteControlBotProvider | null>(null);
+  // LAN 局域网远控（正身 docs/web-remote-control/lan-remote-control.md §4）：服务器在跑时
+  // 暴露配对码轮换；轮换后 manager 缓存的 qrUrl 尚未重建，先用 rotate 返回的新链接覆盖展示。
+  const [lanServerRunning, setLanServerRunning] = useState(false);
+  const [lanOverrideUrl, setLanOverrideUrl] = useState<string | null>(null);
+  const [rotatingPairingCode, setRotatingPairingCode] = useState(false);
 
   const statusLabel = useMemo(
     () => getStatusLabel(status, intl.formatMessage),
@@ -260,7 +265,8 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
   }, [open, platform, remoteSessionId, workspaceIdentity, workspacePath]);
 
   useEffect(() => {
-    if (!status.qrUrl) {
+    const effectiveQrUrl = lanOverrideUrl ?? status.qrUrl;
+    if (!effectiveQrUrl) {
       setQrDataUrl(null);
       return;
     }
@@ -268,7 +274,7 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
     let cancelled = false;
     setQrDataUrl(null);
 
-    void QRCode.toDataURL(status.qrUrl, {
+    void QRCode.toDataURL(effectiveQrUrl, {
       margin: 1,
       width: 320,
     })
@@ -285,15 +291,68 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
     return () => {
       cancelled = true;
     };
-  }, [status.qrUrl]);
+  }, [lanOverrideUrl, status.qrUrl]);
+
+  // LAN 服务器状态：决定轮换按钮可见性；弹窗打开时重置轮换覆盖（runtime 自身 URL 优先）。
+  useEffect(() => {
+    if (!open) {
+      setLanOverrideUrl(null);
+      setLanServerRunning(false);
+      return;
+    }
+    if (!platform.getLanRemoteControlStatus) {
+      setLanServerRunning(false);
+      return;
+    }
+    let cancelled = false;
+    const syncLanStatus = async () => {
+      try {
+        const lanStatus = await platform.getLanRemoteControlStatus?.();
+        if (!cancelled) setLanServerRunning(Boolean(lanStatus?.running));
+      } catch {
+        // 状态查询失败按非 LAN 处理，仅隐藏轮换入口。
+        if (!cancelled) setLanServerRunning(false);
+      }
+    };
+    void syncLanStatus();
+    const intervalId = window.setInterval(() => void syncLanStatus(), 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [open, platform]);
+
+  const handleRotatePairingCode = async () => {
+    if (!platform.rotateLanRemoteControlPairingCode || rotatingPairingCode) return;
+    setRotatingPairingCode(true);
+    try {
+      const next = await platform.rotateLanRemoteControlPairingCode();
+      // 轮换后 manager 缓存的旧 qrUrl 已失效；在 runtime 重建前用新链接覆盖二维码与复制目标。
+      setLanOverrideUrl(next.connectUrl ?? null);
+      toast(intl.formatMessage({ id: "webRemoteControl.rotatePairingCode.success" }));
+      logger.info("[WebRemoteControlDialog] LAN 配对码已轮换");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      toast(
+        intl.formatMessage(
+          { id: "webRemoteControl.rotatePairingCode.failed" },
+          { error: message },
+        ),
+      );
+      logger.error("[WebRemoteControlDialog] LAN 配对码轮换失败", message);
+    } finally {
+      setRotatingPairingCode(false);
+    }
+  };
 
   const handleCopyLink = async () => {
-    if (!status.connectUrl) {
+    const connectUrl = lanOverrideUrl ?? status.connectUrl;
+    if (!connectUrl) {
       return;
     }
 
     try {
-      await navigator.clipboard.writeText(status.connectUrl);
+      await navigator.clipboard.writeText(connectUrl);
       toast(intl.formatMessage({ id: "webRemoteControl.copyLink.copied" }));
       logger.info("[WebRemoteControlDialog] 已复制 Web 远程控制链接", {
         workspacePath,
@@ -535,11 +594,26 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                           size="default"
                           className="shrink-0 gap-2 enabled:cursor-pointer"
                           onClick={() => void handleCopyLink()}
-                          disabled={!status.connectUrl || loading}
+                          disabled={!(lanOverrideUrl ?? status.connectUrl) || loading}
                         >
                           <CopyIcon className="size-3.5" />
                           {intl.formatMessage({ id: "webRemoteControl.copyLink" })}
                         </Button>
+                        {lanServerRunning ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="default"
+                            data-testid="web-remote-control-rotate-pairing-code"
+                            className="shrink-0 gap-2 enabled:cursor-pointer"
+                            onClick={() => void handleRotatePairingCode()}
+                            disabled={rotatingPairingCode}
+                          >
+                            {intl.formatMessage({
+                              id: "webRemoteControl.rotatePairingCode",
+                            })}
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
                     <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-dashed border-border bg-background-alt p-4">

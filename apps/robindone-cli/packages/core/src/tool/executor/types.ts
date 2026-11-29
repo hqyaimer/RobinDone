@@ -2,6 +2,7 @@ import type { ToolSearchExecutionContext } from "@robindone/contracts";
 import type {
   AgentContactPort,
   AgentExecutionTelemetryPort,
+  AgentSessionControlPort,
   AgentTelemetryActorKind,
   AutomationPort,
   BackgroundResultOriginMeta,
@@ -43,6 +44,7 @@ import type {
 import type { HookRunner } from "../../hooks/index.js";
 import type { PermissionService } from "../../permission/service.js";
 import type { RuntimeTaskRegistry } from "../../runtime-task/registry.js";
+import type { PendingReplyLedger } from "../../subagent/pending-reply.js";
 import type { ToolRegistry } from "../registry.js";
 import type { ToolSchedule } from "../scheduler.js";
 import type {
@@ -110,6 +112,10 @@ export interface ToolExecutorOptions {
   coordinatorResponsePort?: CoordinatorResponsePort;
   /** agent 消息端口（2026-11-19）：ContactAgent/WaitReply；master 主会话 + worker_child 注入。 */
   agentContactPort?: AgentContactPort;
+  /** agent 会话打断端口（2026-11-29 InterruptAgent）：与 agentContactPort 同门注入。 */
+  agentSessionControlPort?: AgentSessionControlPort;
+  /** 待回复台账（2026-11-29 specs/pending-reply-queue.md）：ResolvePendingReply 依赖。 */
+  pendingReplyLedger?: PendingReplyLedger;
   /** 触发器 python 运行时端口（2026-11-22）：install_packages 反向请求到宿主引擎；缺席报错引导。 */
   triggerRuntimePort?: TriggerRuntimePort;
   /** 需求/审批/反馈面板端口（2026-11-24 MVP）：opsPanel/* 反向请求；缺席报错引导。 */
@@ -245,6 +251,10 @@ export interface ToolExecutorDeps {
   coordinatorResponsePort?: CoordinatorResponsePort;
   /** agent 消息端口（2026-11-19）：ContactAgent/WaitReply；master 主会话 + worker_child 注入。 */
   agentContactPort?: AgentContactPort;
+  /** agent 会话打断端口（2026-11-29 InterruptAgent）：与 agentContactPort 同门注入。 */
+  agentSessionControlPort?: AgentSessionControlPort;
+  /** 待回复台账（2026-11-29 specs/pending-reply-queue.md）：ResolvePendingReply 依赖。 */
+  pendingReplyLedger?: PendingReplyLedger;
   /** 触发器 python 运行时端口（2026-11-22）：install_packages 反向请求到宿主引擎；缺席报错引导。 */
   triggerRuntimePort?: TriggerRuntimePort;
   /** 需求/审批/反馈面板端口（2026-11-24 MVP）：opsPanel/* 反向请求；缺席报错引导。 */

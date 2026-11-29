@@ -1,5 +1,6 @@
 import type { ContextSection } from "./types.js";
 import { estimateTokens } from "./utils.js";
+import type { PendingReplyRecord } from "../subagent/pending-reply.js";
 
 const COMMUNICATION_PROMPT =
   "Write code that reads like the surrounding code: match its comment density, naming, and idiom.";
@@ -95,7 +96,7 @@ const MULTI_AGENT_COLLABORATION_PROMPT = [
   " - Work an existing worker covers → hand it there; never duplicate it.",
   "",
   // master↔worker 通道（2026-11-20 同构化裁决）：ContactAgent 请求-响应，任务投递 = 消息。
-  "Handing a task to a worker opens its session (created or resumed on delivery) where the user can watch progress and join the conversation directly; deliveries run in parallel and the worker reads its define.md and its own agents.md for standing rules. You are notified automatically when it completes (its final output is returned to you); lightly verify the deliverables (its plan records, the produced files, the action log) before treating the task as done, and reopen it if the work falls short. If the user spoke with the worker directly, you may receive a handoff summary instead of a plain completion report — honor what the user and the worker already settled. While a worker runs you can steer it with a follow-up ContactAgent to the same sessionId — the message queues in its session and the worker reads it before its next turn.",
+  "Handing a task to a worker opens its session (created or resumed on delivery) where the user can watch progress and join the conversation directly; deliveries run in parallel and the worker reads its define.md and its own agents.md for standing rules. You are notified automatically when it completes (its final output is returned to you); lightly verify the deliverables (its plan records, the produced files, the action log) before treating the task as done, and reopen it if the work falls short. If the user spoke with the worker directly, you may receive a handoff summary instead of a plain completion report — honor what the user and the worker already settled. While a worker runs you can steer it with a follow-up ContactAgent to the same sessionId — the message queues in its session and the worker reads it before its next turn. If the direction is wrong and waiting for it to finish wastes effort, interrupt its current turn with InterruptAgent (same sessionId, with a short reason) — the session is preserved and the worker stops to await your corrected instructions.",
   "A worker is a persistent identity, not an always-running process: it acts only when messaged or triggered.",
   // 触发器系统（2026-11-19 设计定稿，docs/trigger-system.md）：感知外部世界的入口。
   // 引擎常驻、LLM 不常驻；一触发器（或组）一会话；脚本熔断自愈闭环。
@@ -238,6 +239,55 @@ export function buildContextManagementSection(): ContextSection {
     "context_management",
     [CONTEXT_MANAGEMENT_PROMPT, ACT_DONT_REDERIVE_PROMPT].join("\n\n"),
   );
+}
+
+/**
+ * 待回复队列（2026-11-29，specs/pending-reply-queue.md §5）：本会话未决回复义务的被动
+ * 可见面。builder 每轮重建——有 pending 记录才注入（空返回 null 不渲染空标题），销账后
+ * 下一轮自动消失。记录自含寻址信息（请求方显示名 + sessionId + 原文预览），覆盖"打断后
+ * 第一条消息的感知"：空闲提醒注入前后，任何起轮的输入都能在此看到义务清单。
+ */
+export function buildPendingReplySection(
+  records: readonly PendingReplyRecord[],
+): ContextSection | null {
+  if (records.length === 0) return null;
+  const lines = records.map((record) => {
+    const requesterLabel = record.requester.displayName || record.requester.agentId;
+    const preview = record.requestPreview.trim();
+    const originLabel =
+      record.origin === "takeover"
+        ? "interrupted (taken over by the user)"
+        : record.origin === "turn_failed"
+          ? "turn failed"
+          : record.origin === "restart"
+            ? "process restarted before the reply"
+            : "awaiting reply";
+    const reminderNote =
+      record.reminderCount >= 1
+        ? ` (reminded ${record.reminderCount}x, passive after cap)`
+        : "";
+    return [
+      `- ${record.id} — from ${requesterLabel}, sessionId ${record.requester.sessionId || "unknown"}; ${originLabel}${reminderNote}:`,
+      preview ? `  "${preview}"` : "  (original message not recorded - find it in this session's history)",
+    ].join("\n");
+  });
+  const content = [
+    "# Pending replies (unanswered requests)",
+    "",
+    `This session owes ${records.length} unanswered ContactAgent request(s): a previous turn ended (interrupted or failed) before replying. The system will NOT auto-reply — deliver each reply yourself with ContactAgent (pass the requester's sessionId shown below to continue that conversation), or call ResolvePendingReply with decision "declined" and a short reason if no reply is warranted. Settling a record (replying or declining) removes it from this list; staying silent does not.`,
+    "",
+    ...lines,
+  ].join("\n");
+  return {
+    name: "Pending replies",
+    source: "pending_reply_queue",
+    injectionTarget: "system",
+    cacheHint: "dynamic",
+    chars: content.length,
+    tokens: estimateTokens(content),
+    content,
+    preview: content.slice(0, 100),
+  };
 }
 
 function createDynamicSection(

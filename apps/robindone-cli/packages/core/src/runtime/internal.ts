@@ -1,6 +1,12 @@
 import { PermissionService, ToolScheduler } from "./deps.js";
-import type { AgentContactPort, ModelRequestSessionFeature } from "@robindone/contracts";
+import type {
+  AgentContactPort,
+  AgentSessionControlPort,
+  ModelRequestSessionFeature,
+} from "@robindone/contracts";
 import type { AgentContactRegistry } from "../subagent/agent-contact.js";
+import type { PendingReplyLedger } from "../subagent/pending-reply.js";
+import type { PendingReplyReminderClock } from "./methods/pending-reply-reminder.js";
 import type {
   Logger,
   ModelSelection,
@@ -147,6 +153,22 @@ export interface AgentRuntimeInternal
   agentContactRegistry: AgentContactRegistry;
   /** agent 消息端口（2026-11-19）：master 主会话自建 / worker_child 注入；工具注册门。 */
   agentContactPort?: AgentContactPort;
+  /**
+   * agent 会话打断端口（2026-11-29 InterruptAgent 配套工具）：打断目标会话当前轮次；
+   * 与 agentContactDispatchPort 同门（bootstrap 注入），工具 handler 直读。
+   */
+  agentSessionControlPort?: AgentSessionControlPort;
+  /**
+   * 待回复台账（2026-11-29 specs/pending-reply-queue.md）：workspace 共享实例（deps
+   * 注入）。ResolvePendingReply handler 与提醒钟、动态区块的数据源；缺席 = 无台账。
+   */
+  pendingReplyLedger?: PendingReplyLedger;
+  /**
+   * 待回复提醒钟（2026-11-29）：空闲沿注入 sender=system 提醒唤醒新轮；台账在场才建
+   * （agent-runtime 构造）。命令开始停钟（notePendingReplyCommandStarted）、排空起算
+   * （runtime-command-queue 空闲沿）、会话关闭停钟（agent-runtime closeOwnedWork 链）。
+   */
+  pendingReplyReminder?: PendingReplyReminderClock;
   /**
    * 触发器专属会话说明（2026-11-19 验收裁决）：首个触发器投递轮（automationId=trg-*）
    * 读盘缓存 README.md，会话级 sticky——之后每轮系统提示词携带（压缩后仍在）。普通

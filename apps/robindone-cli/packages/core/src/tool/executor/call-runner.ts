@@ -23,6 +23,7 @@ import {
 } from "../input-normalization.js";
 import { hasOfficialCuaFrameAuthority } from "../../mcp/image-normalization.js";
 import type { SkillTelemetryMetadata } from "@robindone/contracts";
+import type { PendingReplyLedger } from "../../subagent/pending-reply.js";
 import type { ToolExecutionContext, ToolExecutionResult } from "../types.js";
 import type { ToolEntry } from "../types.js";
 import type { BackgroundTaskTracker } from "./background-tasks.js";
@@ -531,6 +532,10 @@ async function executeToolCallImpl(
         // agent 消息端口（2026-11-19）：handler context 同样必须转发——注册门判端口
         // 在场，漏转发就是「工具注册了却永远 ConfigurationError」的 P2.5 同款回归。
         agentContactPort: deps.agentContactPort,
+        // agent 会话打断端口（2026-11-29 InterruptAgent）：漏转发同上。
+        agentSessionControlPort: deps.agentSessionControlPort,
+        // 待回复台账（2026-11-29 specs/pending-reply-queue.md）：漏转发同上。
+        pendingReplyLedger: deps.pendingReplyLedger,
         // 触发器 python 运行时端口（2026-11-22）：install_packages 依赖，漏转发同上。
         triggerRuntimePort: deps.triggerRuntimePort,
         // 需求/审批/反馈面板端口（2026-11-24 MVP）：ManageOpsPanel 依赖，漏转发同上。

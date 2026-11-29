@@ -284,6 +284,19 @@ export function createContextBuilderFromSnapshot(
     // 脚本触发器运行时提示（2026-11-22 python 主 + node 备选）：master 会话的 section
     // 输入；worker 会话的对应语义在 worker 注入段内（不重复 section）。
     ...(this.scriptRuntimeHint !== undefined ? { scriptRuntimeHint: this.scriptRuntimeHint } : {}),
+    // 待回复队列（2026-11-29 specs/pending-reply-queue.md）：本会话未决义务快照——每次
+    // 重建现读台账（惰性清扫顺带执行），销账后下一轮 section 自动消失。独立 CLI 无台账
+    // 时字段缺席（builder 不渲染空标题）。
+    ...(this.pendingReplyLedger
+      ? {
+          pendingReplyRecords: this.pendingReplyLedger.listOpen({
+            sessionId: this.sessionId,
+            ...(this.config.workerIdentity?.workerId
+              ? { agentId: this.config.workerIdentity.workerId }
+              : {}),
+          }),
+        }
+      : {}),
   };
 
   return createContextBuilder(contextConfig).setToolRegistry(this.registry);

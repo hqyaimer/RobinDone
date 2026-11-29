@@ -4,7 +4,10 @@ import {
   agentContactTurnFailedReply,
 } from "../../subagent/agent-contact.js";
 import { runtimeInputMetadata } from "../../agent/runtime-input-presentation.js";
-import { realUserRuntimeMetadata } from "../../agent/message-history.js";
+import {
+  realUserRuntimeMetadata,
+  type RuntimeMessageEntry,
+} from "../../agent/message-history.js";
 import { refreshWorkspaceTrustAdmission } from "./mcp.js";
 import { withConversationQuotes } from "../helpers/conversation-quotes.js";
 import {
@@ -935,8 +938,15 @@ export async function executeTurnCommand(
         // 本轮最终输出回投给以本会话为接收方的在途 ContactAgent 请求（worker 发起的）。
         // 用户接管已在真实用户 prompt 起跑时合成解除（runtime-command-queue），此处只会
         // 结算仍存活的条目；子 runtime 的登记表恒空，此调用对其为 no-op。
-        this.agentContactRegistry?.resolveReceiverReplies({
+        // 2026-11-29 一问一答结算（docs/worker-session-model.md §2）：只结算本轮实际
+        // 消费的输入所对应的请求——请求 id 经投递 <system-status>.requestId 随输入进
+        // entry metadata（起轮直投/插话 guide/忙时排队提升三路全链保真），从本轮的
+        // user entry 收集。忙时入队、尚未被消费的消息其请求保持待答，由真正处理它的
+        // 轮次应答——旧"按接收方结算全部在途"语义会把先完成轮次的输出抢答给排队请求
+        // （同一回复注入两次，2026-11-29 实测）。空集 = 本轮未消费 Contact 请求 → 不结算。
+        this.agentContactRegistry?.resolveReceiverRepliesForRequests({
           receiverSessionId: this.sessionId,
+          requestIds: collectConsumedContactRequestIds(loopState.turnRequestState.entries),
           reply: {
             text: loopState.modelResponse,
             sourceSessionId: this.sessionId,
@@ -1128,16 +1138,35 @@ export async function executeTurnCommand(
         //（取消=用户接管文案；其余=轮次失败文案），无静默路径。重复调用按幂等落空。
         // 接收方恒为本会话；合成文案里的对端名 = 本会话身份（master 或 worker 显示名，
         // worker 会话同构化后本捕获点对两种身份同构生效）。
+        // 2026-11-29 方案 B（docs/worker-session-model.md §2）：解约范围按"本轮实际消费"
+        // 精确化——只解除被失败/打断轮消费过的请求（欠回复义务成立，台账生成 pending）；
+        // 忙时入队、尚未被消费的请求保持存活，由后续轮按 <system-status>.requestId 绑定
+        // 自动答复。requestIds 为空（含 loopState 未初始化的早期失败）= 未消费任何请求
+        // → 不解约。用户接管（真实用户 prompt 起跑）与会话关闭仍全量解约，不走此处。
         const contactDisplayName =
           this.config.workerIdentity?.workerName ?? "the main agent (master)";
-        this.agentContactRegistry?.resolveReceiverSynthetic({
+        const consumedContactRequestIds = collectConsumedContactRequestIds(
+          loopState?.turnRequestState.entries ?? [],
+        );
+        // loopState 未初始化的早期失败（如模型创建即失败）：本轮 user 输入已消费但尚未
+        // 进轮状态——从准入 options 的 systemStatus 兜底取起轮输入的请求 id。
+        const originatingRequestId = options?.systemStatus?.requestId;
+        if (originatingRequestId && !consumedContactRequestIds.includes(originatingRequestId)) {
+          consumedContactRequestIds.push(originatingRequestId);
+        }
+        this.agentContactRegistry?.resolveReceiverSyntheticForRequests({
           receiverSessionId: this.sessionId,
+          requestIds: consumedContactRequestIds,
           synthetic: {
             text:
               coreError.type === CoreErrorType.TurnCancelled
                 ? agentContactTakeoverReply(contactDisplayName)
                 : agentContactTurnFailedReply(contactDisplayName),
             receiverDisplayName: contactDisplayName,
+            // 2026-11-29 待回复台账：取消=接管、其余（API 报错/限流/宿主故障等）=轮次失败，
+            // 两者都生成欠回复记录（空闲提醒 + 动态区块感知）；会话关闭走 closeOwnedWork 单独标注。
+            reason:
+              coreError.type === CoreErrorType.TurnCancelled ? "takeover" : "turn_failed",
           },
         });
         await appendTurnOutcomeEvent(this, {
@@ -1238,4 +1267,24 @@ function injectReferencedSessionContextReminderIntoMessageHistory(
   const reminderBody = buildReferencedSessionContextReminderBody(input);
   if (!reminderBody) return;
   this.messageHistory.addAttachment("referenced_session_context", reminderBody);
+}
+
+/**
+ * 一问一答结算（2026-11-29，docs/worker-session-model.md §2）的轮内收集器：从本轮
+ * canonical entries 的 user 输入收集 ContactAgent 请求 id（投递的
+ * `<system-status>.requestId` 随输入进 entry metadata；起轮直投 / guide 插话 / 忙时
+ * 排队提升三路都把 systemStatus 落进 user entry metadata——message-origin 契约）。
+ * 只认 user 角色：assistant/tool/attachment 与 reminder 类 entry 不携带投递身份。
+ */
+function collectConsumedContactRequestIds(
+  entries: readonly RuntimeMessageEntry[],
+): string[] {
+  const requestIds: string[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "attachment") continue;
+    if (entry.message.role !== "user") continue;
+    const requestId = entry.metadata?.systemStatus?.requestId;
+    if (requestId) requestIds.push(requestId);
+  }
+  return requestIds;
 }

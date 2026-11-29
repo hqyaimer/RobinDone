@@ -1000,6 +1000,10 @@ export async function createRobinDoneApp(options: RobinDoneAppOptions): Promise<
       // agent 消息（worker 会话同构化）：进程共享登记表 + Host 投递通道由协议宿主注入。
       agentContactRegistry: options.agentContactRegistry,
       agentContactDispatchPort: options.agentContactDispatchPort,
+      // agent 会话打断通道（2026-11-29 InterruptAgent）：与投递通道同点注入。
+      agentSessionControlPort: options.agentSessionControlPort,
+      // 待回复台账（2026-11-29 specs/pending-reply-queue.md）：与登记表同点单例注入。
+      pendingReplyLedger: options.pendingReplyLedger,
       // 触发器 python 运行时端口（2026-11-22）：install_packages 反向请求到宿主引擎。
       triggerRuntimePort: options.triggerRuntimePort,
       // 需求/审批/反馈面板（2026-11-24 MVP）：opsPanel/* 反向请求端口由协议宿主注入。

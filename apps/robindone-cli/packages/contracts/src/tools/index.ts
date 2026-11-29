@@ -28,6 +28,12 @@ export * from "./respond-to-coordinator.js";
 // + WaitReply 主动等待；ReturnToDispatcher 已移除（退出路径并入 ContactAgent needReply=false）。
 export * from "./contact-agent.js";
 export * from "./wait-reply.js";
+// InterruptAgent 打断工具（2026-11-29，docs/worker-session-model.md §2 配套节）：
+// 与 ContactAgent 成对——打断目标会话当前轮次、会话保留。
+export * from "./interrupt-agent.js";
+// ResolvePendingReply 待回复队列销账工具（2026-11-29，specs/pending-reply-queue.md）：
+// 会话异常终止后欠回复义务的显式收尾（补答主路径仍是 ContactAgent 定向投递）。
+export * from "./pending-reply.js";
 export * from "./task-output.js";
 export * from "./task-stop.js";
 export * from "./read-session-context.js";

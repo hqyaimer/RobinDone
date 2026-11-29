@@ -61,6 +61,7 @@ import {
   stopActiveForegroundExecution,
 } from "./runtime-command-queue.js";
 import { hasResidencyBlockingWork, trackResidencyBlockingWork } from "./residency.js";
+import { appendInterruptNote } from "./interrupt-marker.js";
 import {
   clearAllPendingInputs,
   completeExternalQueueDrain,
@@ -280,6 +281,8 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.editPendingInputById = editPendingInputById;
   proto.reorderPendingInput = reorderPendingInput;
   proto.setQueueAutoDrain = setQueueAutoDrain;
+  // 打断注记（2026-11-29 InterruptAgent 配套）：bootstrap stop handler 在实际停住后调用。
+  proto.appendInterruptNote = appendInterruptNote;
   proto.completeExternalQueueDrain = completeExternalQueueDrain;
   proto.setFollowupMode = setFollowupMode;
   proto.emitModelSelected = emitModelSelected;

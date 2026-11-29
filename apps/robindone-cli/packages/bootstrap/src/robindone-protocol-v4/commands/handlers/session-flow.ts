@@ -343,7 +343,14 @@ async function stop(
       expectedForegroundExecutionId: payload.expectedForegroundExecutionId,
       reason: "v4 worker session stopped",
     });
-    if (ownStop?.kind === "stopped") return undefined;
+    if (ownStop?.kind === "stopped") {
+      // InterruptAgent 打断注记（2026-11-29）：实际停住才落 reminder（谁停的 + 原因）；
+      // 用户 UI 停止不带 note，语义不变。
+      if (payload.note) {
+        await record.app.runtime.appendInterruptNote?.({ text: payload.note });
+      }
+      return undefined;
+    }
     if (ownStop?.kind === "mismatch") {
       throw new V4CommandNoopError("guard.stopTargetChanged");
     }
@@ -387,6 +394,11 @@ async function stop(
     // 先打断 runtime-owned verifier/continuation，再等待 goal pause；否则 verifier 可能在
     // pause RPC 完成前通过并接入下一次 continuation。
     record.activeAbortController?.abort(new Error("v4 session stopped"));
+    // InterruptAgent 打断注记（2026-11-29）：实际停住才落 reminder（谁停的 + 原因），
+    // 让被打断方下一轮知道等待更正指令；用户 UI 停止不带 note，语义不变。
+    if (payload.note) {
+      await record.app.runtime.appendInterruptNote?.({ text: payload.note });
+    }
     if ((host.getQueueLength?.(record.app.sessionId) ?? 0) > 0) {
       try {
         // verifier 已越过普通 turn catch，不能依赖 TurnComplete(cancelled)

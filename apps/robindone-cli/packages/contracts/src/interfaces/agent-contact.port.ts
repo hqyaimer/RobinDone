@@ -83,6 +83,13 @@ export interface AgentSessionDispatchRequest {
   /** 发起方显示名（<system-status> senderName）。 */
   senderDisplayName: string;
   /**
+   * 发起方登记表的请求 id（2026-11-29 回复绑定修订）：随投递进接收方输入的
+   * <system-status>.requestId，接收方轮终态据此实现一问一答结算（只结算本轮
+   * 实际消费的请求；忙时入队的消息其请求保持待答）。needReply=true 的请求投递
+   * 必带；通知类投递（needReply=false）与回复注入不携带。
+   */
+  requestId?: string;
+  /**
    * 裸消息正文（2026-11-21 裸投递裁决：原文原样进接收方会话，零包装零转义）；
    * 来源与回复语义由 systemStatus 承载。
    */
@@ -101,6 +108,38 @@ export interface AgentSessionDispatchResult {
 /** Host 侧投递通道；bootstrap 以 CLI→Host 反向请求实现，独立 CLI（无 Host）缺席。 */
 export interface AgentSessionDispatchPort {
   dispatch(request: AgentSessionDispatchRequest): Promise<AgentSessionDispatchResult>;
+}
+
+// ---- 跨会话打断端口（InterruptAgent 配套工具，2026-11-29） ----
+
+/**
+ * agent 会话打断请求（docs/worker-session-model.md §2 配套节）：终止目标会话当前
+ * 轮次、会话保留。bootstrap 以 CLI→Host 反向请求实现（`agentContact/stopSessionTurn`），
+ * Host 按目标会话快照发 v4 `stop` envelope——guard/队列 held/合成回复解除全部复用
+ * 既有 stop 链语义。
+ */
+export interface AgentSessionStopTurnRequest {
+  /** 目标会话 id（InterruptAgent.sessionId 原样；寻址零耦合，无回退）。 */
+  targetSessionId: string;
+  /** 发起方会话 id（自指守卫 + 日志归因）。 */
+  callerSessionId: string;
+  /** 发起方显示名（打断注记文案：让被打断方知道是谁停的）。 */
+  callerDisplayName: string;
+  /** 打断原因（可空；随 v4 stop note 落目标会话）。 */
+  reason?: string;
+  trace?: TraceContext;
+}
+
+export type AgentSessionStopTurnResult =
+  | { status: "interrupted"; message?: string }
+  | { status: "idle"; message?: string }
+  | { status: "not_found"; message?: string }
+  | { status: "rejected"; message?: string }
+  | { status: "failed"; message?: string };
+
+/** Host 侧打断通道；bootstrap 以 CLI→Host 反向请求实现，独立 CLI（无 Host）缺席。 */
+export interface AgentSessionControlPort {
+  stopSessionTurn(request: AgentSessionStopTurnRequest): Promise<AgentSessionStopTurnResult>;
 }
 
 // ---- 提示词契约（2026-11-21 裸投递修订） ----

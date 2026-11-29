@@ -90,6 +90,7 @@ import { HooksSection } from "@/settings/HooksSection.js";
 import { WorkspaceFileSearchSection } from "@/settings/WorkspaceFileSearchSection.js";
 import { MemorySettingsSection } from "@/settings/MemorySettingsSection.js";
 import { TriggersSettingsSection } from "@/settings/TriggersSettingsSection.js";
+import { LanRemoteControlSettingsSection } from "@/settings/LanRemoteControlSettingsSection.js";
 import { PersonalizationSection } from "@/settings/PersonalizationSection.js";
 import { BrowserSettingsSection } from "@/settings/BrowserSettingsSection.js";
 import { ComputerUseSection } from "@/settings/ComputerUseSection.js";
@@ -802,6 +803,9 @@ export function SettingsPage({
   // 常驻脚本并发配额（schema 默认 20/60；?? 兜底仅为 sharedSettings 尚未加载时的首帧渲染）。
   const triggerResidentPerWorkspace = sharedSettings?.triggerScriptResidentPerWorkspace ?? 20;
   const triggerResidentGlobalMax = sharedSettings?.triggerScriptResidentGlobalMax ?? 60;
+  // LAN 局域网远控（正身 docs/web-remote-control/lan-remote-control.md §1.1）：开关默认关、端口默认 43112。
+  const lanRemoteControlEnabled = sharedSettings?.lanRemoteControlEnabled === true;
+  const lanRemoteControlPort = sharedSettings?.lanRemoteControlPort ?? 43112;
   const toolSearchMode = sharedSettings?.toolSearchMode ?? "off";
   const nativeSearchEnhancementsEnabled = sharedSettings?.nativeSearchEnhancementsEnabled !== false;
   const askUserQuestionAutoResolutionEnabled =
@@ -1272,6 +1276,37 @@ export function SettingsPage({
         action: "change_resident_global_max",
         trigger: "keyboard",
         operation: () => updateSharedSettings({ triggerScriptResidentGlobalMax: next }),
+        completed: {
+          resultSource: "shared_settings",
+        },
+      });
+    },
+    [updateSharedSettings],
+  );
+  // LAN 局域网远控开关/端口：走 useSettings 统一写盘；main 经 syncAppSettings 即时启停
+  // 本地 mini-relay（正身 docs/web-remote-control/lan-remote-control.md §1.1）。
+  const handleLanRemoteControlEnabledChange = useCallback(
+    async (next: boolean) => {
+      await runSettingsActionAsync({
+        featureId: "settings.lanRemoteControl",
+        action: "toggle_lan_remote_control",
+        trigger: "switch",
+        operation: () => updateSharedSettings({ lanRemoteControlEnabled: next }),
+        completed: {
+          resultSource: "shared_settings",
+          stateAfter: next ? "enabled" : "disabled",
+        },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handleLanRemoteControlPortChange = useCallback(
+    async (next: number) => {
+      await runSettingsActionAsync({
+        featureId: "settings.lanRemoteControl",
+        action: "change_lan_remote_control_port",
+        trigger: "keyboard",
+        operation: () => updateSharedSettings({ lanRemoteControlPort: next }),
         completed: {
           resultSource: "shared_settings",
         },
@@ -2283,6 +2318,13 @@ export function SettingsPage({
                               residentGlobalMax={triggerResidentGlobalMax}
                               onResidentPerWorkspaceChange={handleTriggerResidentPerWorkspaceChange}
                               onResidentGlobalMaxChange={handleTriggerResidentGlobalMaxChange}
+                            />
+                          ) : activeSection === "lanRemoteControl" ? (
+                            <LanRemoteControlSettingsSection
+                              enabled={lanRemoteControlEnabled}
+                              port={lanRemoteControlPort}
+                              onEnabledChange={handleLanRemoteControlEnabledChange}
+                              onPortChange={handleLanRemoteControlPortChange}
                             />
                           ) : activeSection === "workspaceFileSearch" ? (
                             <WorkspaceFileSearchSection

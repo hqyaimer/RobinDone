@@ -90,4 +90,31 @@ describe("Todo151 Queue 提交事实往返", () => {
       text: "修改正文",
     });
   });
+
+  // 2026-11-29 消息来源保真（docs/message-origin.md 排队提升节）：忙时入队的
+  // ContactAgent/触发器投递带 systemStatus，事件→投影→队列项必须成对保真，
+  // 否则提升起轮后伪成用户消息（群聊渲染掉进右侧用户气泡）。
+  const workerSystemStatus = {
+    sender: "worker" as const,
+    senderId: "wkr-1a2b3c4d",
+    senderName: "运营专员",
+    fromSessionId: "sess_worker01",
+    replyExpected: true,
+  };
+
+  it("TurnSteerQueued 事件携带 systemStatus 时投影队列项原样保真", () => {
+    const projection = new ProductProjection("session", "epoch");
+    const event = queuedEvent(1, intent);
+    projection.applyEvent({ ...event, payload: { ...event.payload, systemStatus: workerSystemStatus } } as SessionEvent);
+    const item = queueItemSchema.parse(projection.getSnapshot().queue.items[0]);
+    expect(item.systemStatus).toEqual(workerSystemStatus);
+  });
+
+  it("旧事件（无 systemStatus）原地编辑后队列项保持无来源，不伪造身份", () => {
+    const projection = new ProductProjection("session", "epoch");
+    projection.applyEvent(queuedEvent(1));
+    projection.applyEvent(queuedEvent(2));
+    const item = queueItemSchema.parse(projection.getSnapshot().queue.items[0]);
+    expect(item.systemStatus).toBeUndefined();
+  });
 });

@@ -182,8 +182,11 @@ export interface AppProps {
     workspaceIdentity?: string;
   }>;
   onOpenWorkspace: () => void;
-  /** RobinDone 项目列表导航：侧栏点击项目行 → 打开（或激活）该项目工作区（Root 的 handleSelectProject）。 */
-  onOpenProject?: (workspacePath: string) => void;
+  /**
+   * RobinDone 项目列表导航：侧栏点击项目行 → 打开（或激活）该项目工作区（Root 的 handleSelectProject）。
+   * 第二参数 project 供手机 Web 远控走 switchWorkspace 的 project 意图（可打开未打开的项目）。
+   */
+  onOpenProject?: (workspacePath: string, project?: { projectId: string; hostId?: string }) => void;
   onOpenFolderFromWorkspaceMenu: () => void;
   onOpenRemoteWorkspace?: (preference?: RemoteConnectionOpenPreference) => void | boolean;
   remoteConnectionInProgress?: boolean;

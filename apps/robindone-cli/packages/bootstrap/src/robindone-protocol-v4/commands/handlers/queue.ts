@@ -326,6 +326,9 @@ async function sendQueuedNow(
         requireIdle: true,
         // Bug 根因：提升曾只回放 inputId 和 denylist，导致可信 automation attribution 丢失。
         ...turnBackgroundAttributionOf({ automationId: queueItem.automationId }),
+        // 消息来源身份随队列项原样回放（2026-11-29 修复）：忙时入队的 ContactAgent/
+        // 触发器投递提升起轮后不得伪成用户消息（docs/message-origin.md 排队提升节）。
+        ...(queueItem.systemStatus ? { systemStatus: queueItem.systemStatus } : {}),
         toolDisallowlist: queueItem.toolDisallowlist,
         ...(turnExecution ? { modelExecution: createModelExecutionContext(turnExecution) } : {}),
         ...(attachments ? { attachments } : {}),

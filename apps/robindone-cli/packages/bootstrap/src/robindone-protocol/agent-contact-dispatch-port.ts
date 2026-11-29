@@ -3,20 +3,27 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   agentContactRestartInterruptedBatchReply,
+  type AgentSessionControlPort,
   type AgentSessionDispatchPort,
   type AgentSessionDispatchRequest,
   type AgentSessionDispatchResult,
+  type AgentSessionStopTurnRequest,
+  type AgentSessionStopTurnResult,
   type TraceContext,
 } from "@robindone/contracts";
 import type {
   AgentContactPersistedEntry,
   AgentContactPersistencePort,
   AgentContactRecoveredSettlement,
+  PendingReplyPersistedRecord,
+  PendingReplyPersistencePort,
 } from "@robindone/core";
-import { AgentContactRegistry } from "@robindone/core";
+import { AgentContactRegistry, PendingReplyLedger } from "@robindone/core";
 import {
   robindoneAgentContactDispatchParamsSchema,
   robindoneAgentContactDispatchResultSchema,
+  robindoneAgentContactStopTurnParamsSchema,
+  robindoneAgentContactStopTurnResultSchema,
   robindoneProtocolMethods,
 } from "@robindone/shared";
 import { projectIdFromDirectory } from "../app/paths.js";
@@ -45,12 +52,21 @@ import {
 interface ProtocolAgentContactState {
   registry: AgentContactRegistry;
   dispatch: AgentSessionDispatchPort;
+  /** 打断通道（2026-11-29 InterruptAgent 配套工具），与 dispatch 同点单例注入。 */
+  control: AgentSessionControlPort;
+  /**
+   * 待回复台账（2026-11-29 specs/pending-reply-queue.md）：registry 结算事件的义务记账侧
+   * （真回复销账 / 合成解约生成欠回复记录 / 会话关闭死信），随本状态单例注入各会话 runtime。
+   */
+  ledger: PendingReplyLedger;
 }
 
 const stateByContext = new WeakMap<RobinDoneProtocolAgentServerContext, ProtocolAgentContactState>();
 
 const AGENT_CONTACT_PERSIST_DIR = "agent-contact";
 const AGENT_CONTACT_PERSIST_VERSION = 1;
+const PENDING_REPLY_PERSIST_DIR = "pending-replies";
+const PENDING_REPLY_PERSIST_VERSION = 1;
 
 /** 恢复通知的延迟：等触发本次装配的首个会话完成构造（record 进入 context.sessions）。 */
 const RECOVERY_NOTICE_DEFER_MS = 300;
@@ -61,6 +77,17 @@ export function agentContactState(
   let state = stateByContext.get(context);
   if (!state) {
     const registry = new AgentContactRegistry(context.logger);
+    // 待回复台账（2026-11-29 specs/pending-reply-queue.md）：独立持久化文件（与登记表同
+    // 目录族），构造时同步读盘恢复；结算事件订阅在此挂接——core 不感知台账存在。
+    // 读写失败 fail-safe（台账构造/落盘内部吞错，只影响记账不影响消息管线）。
+    const ledgerPersistenceFile = resolvePendingReplyPersistFile(context);
+    const ledger = new PendingReplyLedger({
+      logger: context.logger,
+      ...(ledgerPersistenceFile
+        ? { persistence: createPendingReplyPersistencePort(ledgerPersistenceFile, context) }
+        : {}),
+    });
+    registry.addSettlementSubscriber((event) => ledger.onContactSettlement(event));
     const persistenceFile = resolveAgentContactPersistFile(context);
     // 修复（2026-11-23，C5）：恢复条目的落盘生命周期改为"确认送达后才清除"——此前
     // attachPersistence 的首次全量重写立即把盘上旧条目清成 []，通知投递失败（Host 未
@@ -74,6 +101,11 @@ export function agentContactState(
       // 恢复解约（重启 = 显式解约）：条目不进活地图；restoreRecovered 仅生成结算元数据，
       // 通知正文改用按发送方聚合的批量文案（C6，见 scheduleRestartInterruptedNotices）。
       const settlements = registry.restoreRecovered(recovered);
+      // 待回复台账（2026-11-29）：重启恢复的每条解约条目同步生成欠回复记录（requestId
+      // 幂等——崩溃窗口内未及生成的此处补齐；盘上已有记录的不重复、已终态的不复活）。
+      for (const settlement of settlements) {
+        ledger.ensurePending(settlement.entry, "restart");
+      }
       registry.attachPersistence(
         createAgentContactPersistencePort(persistenceFile, context, pendingRecovered),
       );
@@ -88,6 +120,8 @@ export function agentContactState(
     state = {
       registry,
       dispatch: createProtocolAgentContactDispatchPort(context),
+      control: createProtocolAgentSessionControlPort(context),
+      ledger,
     };
     stateByContext.set(context, state);
   }
@@ -180,15 +214,93 @@ function createAgentContactPersistencePort(
   };
 }
 
-async function atomicWriteJson(
-  file: string,
-  payload: AgentContactPersistFileShape,
-): Promise<void> {
+async function atomicWriteJson<T>(file: string, payload: T): Promise<void> {
   // 原子写（同触发器引擎惯例：tmp + rename），tmp 带 pid 防并发写互踩。
   const temp = `${file}.tmp.${process.pid}`;
   await mkdir(dirname(file), { recursive: true });
   await writeFile(temp, JSON.stringify(payload, null, 2), "utf8");
   await rename(temp, file);
+}
+
+// ---- 待回复台账持久化（2026-11-29 specs/pending-reply-queue.md §8；fail-safe 同登记表） ----
+
+function resolvePendingReplyPersistFile(
+  context: RobinDoneProtocolAgentServerContext,
+): string | undefined {
+  const cliStorageRoot = context.deps.cliStorageRoot?.trim();
+  const workspacePath = context.deps.cwd?.trim();
+  if (!cliStorageRoot || !workspacePath) return undefined;
+  // 同 agent-contact 的按项目键规则：进程级簿记放 CLI 存储根，不污染项目 `.robindone/`。
+  return join(
+    cliStorageRoot,
+    PENDING_REPLY_PERSIST_DIR,
+    `${projectIdFromDirectory(workspacePath)}.json`,
+  );
+}
+
+interface PendingReplyPersistFileShape {
+  version: number;
+  records: PendingReplyPersistedRecord[];
+}
+
+function loadPersistedPendingReplies(
+  file: string,
+  context: RobinDoneProtocolAgentServerContext,
+): PendingReplyPersistedRecord[] | undefined {
+  try {
+    const raw = readFileSync(file, "utf8");
+    const parsed = JSON.parse(raw) as Partial<PendingReplyPersistFileShape>;
+    if (parsed.version !== PENDING_REPLY_PERSIST_VERSION || !Array.isArray(parsed.records)) {
+      context.logger?.warn("PendingReply persistence file shape unknown; ignoring", {
+        event: "pending_reply.persist_shape_unknown",
+        module: "bootstrap.robindone_protocol",
+        file,
+      });
+      return undefined;
+    }
+    return parsed.records.filter(
+      (record): record is PendingReplyPersistedRecord =>
+        Boolean(record) &&
+        typeof record.id === "string" &&
+        typeof record.requestId === "string" &&
+        Boolean(record.requester) &&
+        (record.status === "pending" || record.status === "resolved" || record.status === "declined"),
+    );
+  } catch (error) {
+    // ENOENT = 首次运行（无记录），正常路径不算告警。
+    if (isNodeError(error) && error.code === "ENOENT") return undefined;
+    context.logger?.warn("PendingReply persistence load failed; starting empty", {
+      event: "pending_reply.persist_load_failed",
+      module: "bootstrap.robindone_protocol",
+      file,
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    return undefined;
+  }
+}
+
+function createPendingReplyPersistencePort(
+  file: string,
+  context: RobinDoneProtocolAgentServerContext,
+): PendingReplyPersistencePort {
+  return {
+    load: () => loadPersistedPendingReplies(file, context),
+    save: (records) =>
+      atomicWriteJson(file, { version: PENDING_REPLY_PERSIST_VERSION, records }).catch(
+        (error: unknown) => {
+          context.logger?.warn(
+            "PendingReply persistence save failed (in-memory state unaffected)",
+            {
+              event: "pending_reply.persist_save_failed",
+              module: "bootstrap.robindone_protocol",
+              file,
+              recordCount: records.length,
+              errorMessage: error instanceof Error ? error.message : String(error),
+            },
+          );
+        },
+      ),
+  };
 }
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {
@@ -334,6 +446,9 @@ export function createProtocolAgentContactDispatchPort(
           senderKind: request.senderKind,
           ...(request.senderId ? { senderId: request.senderId } : {}),
           senderDisplayName: request.senderDisplayName,
+          // 回复绑定（2026-11-29）：请求 id 透传给 Host，随 <system-status>.requestId
+          // 进接收方输入——一问一答结算的绑定锚点。
+          ...(request.requestId ? { requestId: request.requestId } : {}),
           message: request.message,
           needReply: request.needReply,
         }),
@@ -352,4 +467,59 @@ function buildRequestOptions(
   traceContext: TraceContext | undefined,
 ): RobinDoneProtocolClientRequestOptions {
   return traceContext ? { trace: protocolTraceFromTraceContext(traceContext) } : {};
+}
+
+/**
+ * ProtocolAgentSessionControlPort —— AgentSessionControlPort 的 CLI 侧实现（2026-11-29
+ * InterruptAgent 配套工具）：打断请求转 agentContact/stopSessionTurn 反向请求，由 Host
+ * （桌面任务服务）按目标会话快照发 v4 stop envelope——guard/队列 held/合成回复解除
+ * 复用既有 stop 链语义；寻址零耦合，sessionId 原样透传无回退。
+ */
+export function createProtocolAgentSessionControlPort(
+  context: RobinDoneProtocolAgentServerContext,
+): AgentSessionControlPort {
+  return {
+    async stopSessionTurn(
+      request: AgentSessionStopTurnRequest,
+    ): Promise<AgentSessionStopTurnResult> {
+      const record = requireSession(context, request.callerSessionId);
+      const workspaceIdentity = record.workspace.workspaceIdentity?.trim() || undefined;
+      const remoteSessionId = record.workspace.remoteSessionId?.trim() || undefined;
+      const result = await context.requestClient(
+        robindoneProtocolMethods.agentContactStopSessionTurn,
+        robindoneAgentContactStopTurnParamsSchema.parse({
+          sessionId: request.callerSessionId,
+          ...(workspaceIdentity || remoteSessionId
+            ? {
+                workspace: {
+                  workspacePath: record.workspace.workspacePath,
+                  ...(workspaceIdentity ? { workspaceIdentity } : {}),
+                  ...(remoteSessionId ? { remoteSessionId } : {}),
+                },
+              }
+            : {}),
+          targetSessionId: request.targetSessionId,
+          callerSessionId: request.callerSessionId,
+          callerDisplayName: request.callerDisplayName,
+          ...(request.reason ? { reason: request.reason } : {}),
+        }),
+        robindoneAgentContactStopTurnResultSchema,
+        buildRequestOptions(request.trace),
+      );
+      switch (result.status) {
+        case "interrupted":
+        case "idle":
+        case "not_found":
+        case "rejected":
+          return { status: result.status, ...(result.message ? { message: result.message } : {}) };
+        default:
+          return {
+            status: "failed",
+            ...(result.error || result.message
+              ? { message: result.error ?? result.message }
+              : {}),
+          };
+      }
+    },
+  };
 }

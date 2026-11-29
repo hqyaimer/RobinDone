@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { sharedContextImportStateSchema } from "./shared-context-import.js";
 export { sharedContextImportStateSchema } from "./shared-context-import.js";
+import { systemStatusPayloadSchema } from "../message-origin/system-status.js";
 import { conversationInputDispatchSchema, conversationInputIntentSchema } from "./input-intent.js";
 import {
   robindoneContextUsageBreakdownSchema,
@@ -218,6 +219,12 @@ export const queueItemSchema = conversationInputIntentSchema.extend({
   /** Host 准入注入的可信 automation 身份；只允许队列提升原样回放。 */
   automationId: z.string().min(1).optional(),
   toolDisallowlist: z.array(z.string().min(1)).optional(),
+  /**
+   * P2.6 消息来源身份（2026-11-29 修复）：队列项是提升执行的输入，systemStatus
+   * 必须随项保真到 startPromptTurn，否则忙时入队的 agent/触发器投递提升后伪成
+   * 用户消息。来源 = TurnSteerQueued 事件 payload（事件溯源链两端成对）。
+   */
+  systemStatus: systemStatusPayloadSchema.optional(),
 });
 export type QueueItem = z.infer<typeof queueItemSchema>;
 

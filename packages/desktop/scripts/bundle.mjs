@@ -773,6 +773,11 @@ async function main() {
 
   if (!skipPrepare) {
     run(pnpmCommand, ["prepare:runtime-assets"], buildEnv);
+    // LAN 局域网远控手机页随包（正身 docs/web-remote-control/lan-remote-control.md §6）：
+    // 构建手机页产物并 stage 到 build/remote-frontend，electron-builder 的 extraResources
+    // 校验缺失即抛错，这里保证发布链总是产出。
+    run(pnpmCommand, ["--filter", "@robindone/web", "exec", "vite", "build", "--base=/remote/v4/"], buildEnv);
+    run(process.execPath, [resolve(workspaceRoot, "scripts", "stage-lan-remote-frontend.mjs")], buildEnv);
   }
 
   if (!skipBuild) {

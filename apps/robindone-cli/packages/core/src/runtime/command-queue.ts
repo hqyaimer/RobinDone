@@ -1,5 +1,9 @@
 import type { TraceContext, TurnState } from "./deps.js";
-import type { BackgroundResultOriginMeta, WorkflowLaunchMeta } from "@robindone/contracts";
+import type {
+  BackgroundResultOriginMeta,
+  WorkflowLaunchMeta,
+} from "@robindone/contracts";
+import type { SystemStatusPayload } from "@robindone/shared";
 import type {
   ActiveTurnStartReservation,
   ContinueActiveTargetLoopOptions,
@@ -68,6 +72,12 @@ export interface TaskNotificationRuntimeCommand extends RuntimeCommandBase {
   readonly mode: "task-notification";
   readonly source: "background_task";
   readonly originMeta?: BackgroundResultOriginMeta;
+  /**
+   * 显式消息来源（2026-11-29 待回复队列）：系统类通知（如待回复提醒）不走任务注册表
+   * 的 worker/subagent 身份推断，直接携带 sender=system 载荷——持久化与 <system-status>
+   * 区块/UI 徽章同源（仅单条命令生效，混批不标，与身份推断的保守口径一致）。
+   */
+  readonly systemStatus?: SystemStatusPayload;
   readonly taskId?: string;
   readonly text: string;
   readonly toolName?: string;

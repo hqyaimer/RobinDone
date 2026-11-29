@@ -92,6 +92,17 @@ if (pythonRuntimeAssetSupported && !hasPythonRuntimeStaging) {
       "Run `pnpm prepare:runtime-assets` (or `pnpm prepare:python-runtime`) before packaging.",
   );
 }
+// LAN 局域网远控手机页静态产物（正身 docs/web-remote-control/lan-remote-control.md §6）：
+// build:web-remote-control:lan 产出 build/remote-frontend/（/remote/v4 base），随包进
+// resources/remote-frontend/。缺席 = 构建链没跑，直接抛错终止打包——静默出无手机页的包
+// 等于 LAN 远控开箱即坏（运行时按 spec §3 显式报错，不静默降级）。
+const lanRemoteFrontendStagingDir = resolve(desktopPackageRoot, "build", "remote-frontend");
+if (!existsSync(join(lanRemoteFrontendStagingDir, "index.html"))) {
+  throw new Error(
+    `LAN remote frontend staging is missing: ${lanRemoteFrontendStagingDir}. ` +
+      "Run `pnpm build:web-remote-control:lan` before packaging.",
+  );
+}
 // Computer Use Helper（macOS .app、Windows runtime）只随真实 producer 打包；开源占位包下跳过随包资源与校验。
 const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({ desktopPackageRoot });
 const HELPER_FILENAME = "robindone-browser-import-helper.exe";
@@ -781,6 +792,12 @@ export default {
   },
   extraResources: [
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },
+    {
+      // LAN 远控手机页（见上方 staging 校验）：整树进 resources/remote-frontend/，
+      // 主进程按 process.resourcesPath/remote-frontend 解析静态根。
+      from: lanRemoteFrontendStagingDir,
+      to: "remote-frontend",
+    },
     ...(targetPlatform.os === "darwin"
       ? [
           ...(shouldPackageComputerUseHelper

@@ -1735,7 +1735,10 @@ function RootInner({
               handleResolveConversationWorkspace={handleResolveConversationWorkspaceForShell}
               handleOpenWorkspace={handleOpenWorkspace}
               handleOpenFolderFromWorkspaceMenu={handleOpenFolderFromWorkspaceMenu}
-              handleOpenProject={handleSelectProject}
+              // 单参适配：onOpenProject 契约的第二参（project 意图，手机 switchWorkspace 用）
+              // 与 handleSelectProject 的第二参（activateOtherWindow: boolean）位置语义不同，
+              // 直传会类型冲突且有误传隐患，这里显式只透传路径。
+              handleOpenProject={(workspacePath) => handleSelectProject(workspacePath)}
               handleOpenRemoteWorkspace={
                 allowRemoteWorkspace ? handleOpenRemoteConnection : undefined
               }

@@ -2204,7 +2204,25 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       onCreateConversationTask={onCreateConversationTask ?? handleCreateTaskInChat}
       onCreateConversationTaskOnSource={onCreateConversationTaskOnSource}
       onOpenFolderFromWorkspaceMenu={onOpenFolderFromWorkspaceMenu}
-      onOpenProject={onOpenProject}
+      onOpenProject={
+        isWebRemoteControlShell && webRemoteControlWorkspaceSwitcher
+          ? (workspacePath, project) => {
+              // 手机 Web 远控（2026-11-29）：项目点击必须走 switchWorkspace 重开 bridge——
+              // 桌面 handleSelectProject 的 addTab 通道在 web 平台是 no-op（只切壳不重开
+              // bridge，各服务仍指旧 workspace）。project 意图可打开未作为桌面 tab 打开的
+              // 项目；"agent-page" 意图让重挂后的侧栏直达目标项目智能体页。
+              void webRemoteControlWorkspaceSwitcher
+                .switchWorkspace(workspacePath, {
+                  mobileNavigationIntent: "agent-page",
+                  ...(project ? { project } : {}),
+                })
+                .catch((cause) => {
+                  logger.warn("[web-remote-control] 手机项目切换失败", cause);
+                  toast(intl.formatMessage({ id: "webRemoteControl.projectSwitchFailed" }));
+                });
+            }
+          : onOpenProject
+      }
       onOpenRemoteWorkspace={onOpenRemoteWorkspace}
       webRemoteControlWorkspaceSwitcher={webRemoteControlWorkspaceSwitcher}
       theme={theme}
@@ -2220,6 +2238,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       user={user}
       isDesktop={isDesktop}
       isWebRemoteControl={isWebRemoteControlShell}
+      // "agent-page" 意图（项目列表点其他项目切换 bridge）：重挂后的侧栏直达目标项目智能体页。
+      initialEnterActiveProject={initialWebRemoteControlMobileNavigationIntent === "agent-page"}
       isMacDesktop={isMacDesktop}
       isWindowsDesktop={isWindowsDesktop}
       isSidebarVisible={isSidebarVisible}

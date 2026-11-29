@@ -262,6 +262,10 @@ export const PlatformChannels = {
   WebRemoteControlAuthStateChanged: "robindone:web-remote-control-auth-state-changed",
   /** Main → Renderer：当前窗口 Web 远程控制状态变化 */
   WebRemoteControlStatusChanged: "robindone:web-remote-control-status-changed",
+  /** Renderer → Main：查询 LAN 局域网远控服务器状态（正身 docs/web-remote-control/lan-remote-control.md） */
+  GetLanRemoteControlStatus: "robindone:get-lan-remote-control-status",
+  /** Renderer → Main：轮换 LAN 远控配对码（旧收藏链接立即失效） */
+  RotateLanRemoteControlPairingCode: "robindone:rotate-lan-remote-control-pairing-code",
   /** 释放当前窗口里的远程 session */
   DisposeRemoteSession: "robindone:dispose-remote-session",
   /** Renderer → Main：检查本机 Docker daemon 是否可用 */
@@ -897,6 +901,14 @@ export interface PlatformChannelMap {
   [PlatformChannels.GetWebRemoteControlStatus]: {
     request: void;
     response: WebRemoteControlStatus;
+  };
+  [PlatformChannels.GetLanRemoteControlStatus]: {
+    request: void;
+    response: import("./protocol.js").LanRemoteControlStatus;
+  };
+  [PlatformChannels.RotateLanRemoteControlPairingCode]: {
+    request: void;
+    response: import("./protocol.js").LanRemoteControlStatus;
   };
   [PlatformChannels.WebRemoteControlStatusChanged]: {
     request: WebRemoteControlStatus;

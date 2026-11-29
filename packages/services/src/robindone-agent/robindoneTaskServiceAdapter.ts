@@ -1989,6 +1989,80 @@ export function createRobinDoneTaskServiceAdapter(
       }
     },
 
+    // InterruptAgent 打断（2026-11-29，docs/worker-session-model.md §2 配套节）：按目标
+    // 会话权威快照发 v4 stop——与 stopBotTopicExecution 同模板（先注册终态监听再停止），
+    // 但目标是任意 agent 会话且携带打断注记。当前同构化模型下 worker 会话是自身 runtime
+    // 起轮（普通 stop 路径收口）；legacy worker_child 外部运行由 CLI stop handler 的双路
+    // 路由兜住（本方法读不到 foregroundExecutionId 时省略守卫 id 即命中该路）。
+    async stopSessionTurn(params) {
+      const target = taskTargets.get(params.taskId);
+      if (!target) {
+        return {
+          status: "not_found",
+          message: "Target session is not loaded in this host (deleted or never resumed).",
+        };
+      }
+      if (taskKey(target) !== taskKey(params)) {
+        return {
+          status: "not_found",
+          message: "Target session belongs to another workspace.",
+        };
+      }
+      const workspace = {
+        workspacePath: params.workspacePath,
+        workspaceIdentity: params.workspaceIdentity,
+        remoteSessionId: params.remoteSessionId ?? target.remoteSessionId,
+      };
+      const agent = botAgent(workspace);
+      const sessionRef = { ...workspace, sessionId: params.taskId };
+      const snapshot = await readBotGroupRuntimeSnapshot(agent, sessionRef);
+      if (snapshot.control.phase !== "running") {
+        return {
+          status: "idle",
+          message: "Target session is idle - nothing was running.",
+        };
+      }
+      // 打断注记随 additive note 进 CLI stop handler：实际停住（非 idle）才落 reminder，
+      // 让被打断方下一轮知道是谁停的、等待更正指令。
+      const note = `Interrupted by ${params.callerDisplayName} (InterruptAgent)${params.reason ? `: ${params.reason}` : ""}. Stop the current direction and wait for corrected instructions.`;
+      const execution = snapshot.control.activeWorks.find((work) => work.foregroundExecutionId);
+      const executionId = execution?.foregroundExecutionId;
+      // 先注册终态监听再停止（外部运行的运行体不在本会话 runtime 上，无 executionId
+      // 可等——ack 即收口，取消沿既有链异步传播）。
+      const observation = new AbortController();
+      const ended = executionId
+        ? waitBotGroupExecutionEnd(agent, sessionRef, executionId, observation.signal)
+        : undefined;
+      void ended?.catch(() => undefined);
+      try {
+        const ack = await agent.sendConversationCommandV4({
+          ...workspace,
+          envelope: createHostCommandEnvelope({
+            type: "stop",
+            sessionId: params.taskId,
+            payload: {
+              ...(executionId ? { expectedForegroundExecutionId: executionId } : {}),
+              ...(note ? { note } : {}),
+            },
+          }),
+        });
+        assertV4CommandAckOk("stop", ack, `session=${params.taskId}`);
+        // guard.stopTargetChanged（停止目标已变更/已自行结束）映射为可判别 rejected，
+        // 发起方据此决定重试或放弃——不当作打断成功。
+        if (ack.status === "noop") {
+          return {
+            status: "rejected",
+            message:
+              "The target's running turn has already changed or finished; retry InterruptAgent if it is still off track.",
+          };
+        }
+        if (ended) await ended;
+      } finally {
+        observation.abort();
+      }
+      return { status: "interrupted" };
+    },
+
     async getBotGroupTaskBlockReason(params) {
       const target = taskTargets.get(params.taskId);
       if (target && taskKey(target) !== taskKey({ ...params, taskId: params.taskId }))

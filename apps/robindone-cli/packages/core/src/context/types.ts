@@ -13,6 +13,7 @@ import type {
 } from "@robindone/contracts";
 import type { AutoCompactPolicyConfig } from "../compact/index.js";
 import type { AgentProfile } from "../subagent/profile.js";
+import type { PendingReplyRecord } from "../subagent/pending-reply.js";
 
 export type {
   EnvInfo,
@@ -49,6 +50,7 @@ export type ContextSource =
   | "multi_agent_collaboration" // RobinDone 主智能体分流与常驻子智能体协作约定
   | "trigger_session_context" // 触发器专属会话的触发器说明（README 注入）
   | "script_runtime_context" // 脚本触发器运行时提示（python 主/node 备选，2026-11-22）
+  | "pending_reply_queue" // 待回复队列（2026-11-29）：本会话未决回复义务投影（有记录才注入）
   | "master_instructions" // 主智能体个人规则（.robindone/agents/master/agents.md 注入，裁决 10 回小写）
   | "worker_instructions" // worker 注入段（define.md → agents.md → 预定义段，worker 会话同构化）
   | "project_instructions" // 项目说明文件（AGENTS.md 注入 system；meta_user 只剩 user scope）
@@ -157,6 +159,12 @@ export interface ContextBuilderConfig {
    * （worker 会话在 worker 注入段携带对应 bullet）；缺席不注入。
    */
   scriptRuntimeHint?: "python" | "node";
+  /**
+   * 待回复队列（2026-11-29，specs/pending-reply-queue.md）：本会话未决回复义务快照
+   * （context 组装时从台账现读）。有记录才注入 pending reply section（builder 侧空返回
+   * null 不渲染空标题）；销账后下一轮自动消失。
+   */
+  pendingReplyRecords?: readonly PendingReplyRecord[];
   /**
    * 主智能体的个人规则正文（`.robindone/agents/master/agents.md`，2026-11-19 /init 裁决；
    * 裁决 10 起 master 单文件回小写，不拆分）：runtime 在 context 初始化时读盘缓存（会话级

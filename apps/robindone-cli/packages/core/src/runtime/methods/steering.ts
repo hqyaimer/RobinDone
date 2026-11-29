@@ -189,6 +189,10 @@ export async function steerTurn(
       ...(intent ? { intent } : {}),
       ...(automationId ? { automationId } : {}),
       ...(toolDisallowlist ? { toolDisallowlist } : {}),
+      // P2.6 消息来源身份随事件落盘（2026-11-29 修复）：v4 队列投影从本事件重建
+      // QueueItem，事件丢了 systemStatus 则提升起轮必然伪成用户消息。内存
+      // pendingInput 与 TurnSteerDrained 事件各自携带，三处必须成对。
+      ...(request.systemStatus ? { systemStatus: request.systemStatus } : {}),
       targetTurnId: activeTurn.turnId,
       queueLength,
     },
@@ -292,6 +296,9 @@ export async function enqueueDeferredInput(
       ...(intent ? { intent } : {}),
       ...(automationId ? { automationId } : {}),
       ...(toolDisallowlist ? { toolDisallowlist } : {}),
+      // 同 steerTurn（2026-11-29 修复）：deferred 队列是纯事件溯源，本事件是
+      // QueueItem.systemStatus 的唯一来源，丢了提升就伪成用户消息。
+      ...(request.systemStatus ? { systemStatus: request.systemStatus } : {}),
       targetTurnId,
       queueLength,
     },

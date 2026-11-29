@@ -176,8 +176,26 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
   // RobinDone 项目列表导航（2026-11-15 裁决）：桌面端侧栏一级平铺所有项目（不显示智能体
   // 和会话），点击项目进入该项目的智能体页；返回按钮回到项目列表。导航未启用（web 远控）
   // 保持 P2 的“所有项目一棵树”渲染。null = 项目列表页。
-  const navigationEnabled = props.isDesktop === true && Boolean(props.onOpenProject);
-  const [enteredProjectKey, setEnteredProjectKey] = useState<string | null>(null);
+  // 2026-11-29：web 远控也启用导航（手机侧栏对齐桌面）；web 分支要求 service 存在——
+  // home-only Root（无 projectService）没有项目契约，与 homeOnlySwitcher 的判定同源。
+  const navigationEnabled =
+    Boolean(props.onOpenProject) &&
+    (props.isDesktop === true || Boolean(service && props.isWebRemoteControl));
+  // 当前 workspace 所属本地项目（手机 bridge 重挂后由 initialEnterActiveProject 用它直达智能体页）。
+  const activeProjectKey = useMemo(() => {
+    if (!navigationEnabled) return null;
+    const match = projects.find(
+      (project) =>
+        project.hostId === "local" &&
+        project.roots.some((root) => root.rootPath === props.workspacePath),
+    );
+    return match ? projectKey(match) : null;
+  }, [navigationEnabled, projects, props.workspacePath]);
+  const [enteredProjectKey, setEnteredProjectKey] = useState<string | null>(() =>
+    // switchWorkspace 重挂 Root 会清空本地导航状态：携带 "agent-page" 意图时
+    // 以新 bridge 的当前项目初始化，直达其智能体页，避免二次点击（2026-11-29）。
+    props.initialEnterActiveProject === true ? activeProjectKey : null,
+  );
   const enteredProject = useMemo(
     () =>
       enteredProjectKey
@@ -193,15 +211,6 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
   }, [enteredProject, enteredProjectKey]);
   const enteredProjectKeyRef = useRef<string | null>(null);
   enteredProjectKeyRef.current = enteredProjectKey;
-  const activeProjectKey = useMemo(() => {
-    if (!navigationEnabled) return null;
-    const match = projects.find(
-      (project) =>
-        project.hostId === "local" &&
-        project.roots.some((root) => root.rootPath === props.workspacePath),
-    );
-    return match ? projectKey(match) : null;
-  }, [navigationEnabled, projects, props.workspacePath]);
   const lastWorkspacePathRef = useRef(props.workspacePath);
   useEffect(() => {
     const previous = lastWorkspacePathRef.current;
@@ -220,7 +229,18 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
     // 会话点击仍走既有跨工作区导航/远端连接流程。
     if (project.hostId === "local") {
       const rootPath = project.roots[0]?.rootPath;
-      if (rootPath) props.onOpenProject?.(rootPath);
+      if (!rootPath) return;
+      // 手机 Web 远控（2026-11-29）：不能走桌面 addTab 通道——web 平台激活工作区是 no-op，
+      // 只切壳不重开 bridge 会让各服务仍指旧 workspace。同工作区原地进入（本地状态，
+      // 不重挂）；其他项目走 switchWorkspace 的 project 意图（可打开未作为桌面 tab
+      // 打开的项目），重挂后由 initialEnterActiveProject 直达目标智能体页。
+      if (props.isWebRemoteControl) {
+        if (rootPath !== props.workspacePath) {
+          props.onOpenProject?.(rootPath, { projectId: project.id, hostId: project.hostId });
+        }
+        return;
+      }
+      props.onOpenProject?.(rootPath);
     }
   };
   // 项目文件夹行复用项目视图的完整行组件；children 是该文件夹下的智能体列表（由智能体树装配）。

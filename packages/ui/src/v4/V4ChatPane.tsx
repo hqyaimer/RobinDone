@@ -173,16 +173,10 @@ export function V4ChatPane({
         readOnlyReason={effectiveReadOnlyReason}
         workerSession={workerSession.isWorkerSession}
         workerSessionRunning={workerSession.running}
-        // P2.6 群聊渲染 → 第四轮块化：本 pane 会话的产出方（agent 块头名称 + 取色）。
-        conversationSender={
-          workerSession.isWorkerSession
-            ? {
-                kind: "worker",
-                name: workerSession.workerDisplayName,
-                workerId: workerSession.workerId,
-              }
-            : { kind: "master" }
-        }
+        // 会话拥有者（master/worker 本体）的 turn 块身份不再提供（2026-11-29 用户裁决）：
+        // M5⑤ 桌面主区切换 WorkbenchPane 挂载链后本就不提供该身份（裸渲染），手机
+        // V4ChatPane 是唯一带框路径，两端不一致。裁决对齐桌面：拥有者发言裸渲染全宽正文，
+        // 跨 agent 的 mailbox 行仍走自身 ConversationAgentBlock 标识块（组色头像不变）。
         allowEscapeStopOutsidePane={allowEscapeStopOutsidePane}
         sessionId={sessionId}
         openTrigger={openTrigger}

@@ -121,12 +121,14 @@ import type {
 import type { AgentProfile } from "../subagent/profile.js";
 import type {
   AgentContactPort,
+  AgentSessionControlPort,
   AgentSessionDispatchPort,
   OpsPanelRuntimePort,
   TriggerRuntimePort,
   WorkerSessionIdentity,
 } from "@robindone/contracts";
 import type { AgentContactRegistry } from "../subagent/agent-contact.js";
+import type { PendingReplyLedger } from "../subagent/pending-reply.js";
 import type { RuntimeTaskRegistry } from "../runtime-task/registry.js";
 import type { BashTimeoutPolicy } from "../tool/bash-timeout-policy.js";
 import type { PresentationSurface } from "../context/types.js";
@@ -418,6 +420,19 @@ export interface AgentRuntimeDeps {
    * 缺席时 ContactAgent 跨会话目标不可达（failed）。
    */
   agentContactDispatchPort?: AgentSessionDispatchPort;
+  /**
+   * agent 会话打断通道（2026-11-29 InterruptAgent 配套工具）：打断目标会话当前轮次
+   * （会话保留），经此反向请求落到 Host 任务服务按 v4 stop 链收口。bootstrap 注入；
+   * 独立 CLI 缺席时 InterruptAgent 不注册（诚实工具面，与 agentContactDispatchPort
+   * 同一门）。
+   */
+  agentSessionControlPort?: AgentSessionControlPort;
+  /**
+   * 待回复台账（2026-11-29 specs/pending-reply-queue.md）：workspace 共享实例（bootstrap
+   * agentContactState 装配点注入），会话异常终止后欠回复义务的记账/提醒/销账数据源。
+   * master/worker 会话同权；缺席 = 无台账（独立 CLI），登记表结算语义不受影响。
+   */
+  pendingReplyLedger?: PendingReplyLedger;
   /**
    * 触发器 python 运行时端口（2026-11-22 python 主运行时改造）：ManageTriggers
    * install_packages 经此反向请求到宿主引擎执行（venv + pip + 台账 + 重启活跃脚本）。

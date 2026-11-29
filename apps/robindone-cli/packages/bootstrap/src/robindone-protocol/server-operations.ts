@@ -3772,6 +3772,12 @@ async function createRecord(
     // （同 workspace 全部会话共用一个事实源，ContactAgent master↔worker 双向可达）。
     agentContactRegistry: agentContactState(context).registry,
     agentContactDispatchPort: agentContactState(context).dispatch,
+    // agent 会话打断端口（2026-11-29 InterruptAgent 配套工具）：与投递端口同点单例注入，
+    // 打断经 agentContact/stopSessionTurn 反向请求到宿主任务服务（v4 stop 链收口）。
+    agentSessionControlPort: agentContactState(context).control,
+    // 待回复台账（2026-11-29 specs/pending-reply-queue.md）：与登记表同点单例注入
+    // （结算事件订阅挂接 + 独立持久化在 agentContactState 装配点完成）。
+    pendingReplyLedger: agentContactState(context).ledger,
     // 触发器 python 运行时端口（2026-11-22）：install_packages 经反向请求到宿主引擎；
     // 按 context 单例（同款 context 级共享模式）。
     triggerRuntimePort: triggerRuntimeState(context).port,

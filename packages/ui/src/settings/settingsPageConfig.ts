@@ -26,6 +26,7 @@ import {
   RefreshCw,
   User,
   Zap,
+  Smartphone,
 } from "lucide-react";
 import { isSettingsSectionEnabled, type SettingsSectionId } from "@/lib/settingsNavigation.js";
 import type { Theme } from "@/useTheme.js";
@@ -145,6 +146,14 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     icon: Zap,
     titleId: "settings.triggers.title",
     groupId: "agentCapabilities",
+  },
+  // LAN 局域网远控（docs/web-remote-control/lan-remote-control.md）：手机浏览器直连桌面的
+  // 常驻开关，属本机网络能力，仅桌面端显示（见 DESKTOP_ONLY_SETTINGS_SECTIONS）。
+  {
+    id: "lanRemoteControl",
+    icon: Smartphone,
+    titleId: "settings.lanRemoteControl.title",
+    groupId: "basics",
   },
   {
     id: "browser",
@@ -270,7 +279,12 @@ export const SETTINGS_SECTION_GROUPS = BASE_SETTINGS_SECTION_GROUPS.map((group) 
 export type { SettingsSectionId };
 
 /** 依赖本机 Source Server 管理与设备连接的设置页，Web 与手机远控不显示。 */
-const DESKTOP_ONLY_SETTINGS_SECTIONS = new Set<SettingsSectionId>(["remoteDevices", "dataSync"]);
+const DESKTOP_ONLY_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
+  "remoteDevices",
+  "dataSync",
+  // LAN 远控开关读写的是桌面 main 进程的本地 mini-relay，Web/手机远控无此桥。
+  "lanRemoteControl",
+]);
 
 export function isSettingsSectionAvailable(
   section: SettingsSectionId,

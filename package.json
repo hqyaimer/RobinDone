@@ -37,6 +37,7 @@
     "build:desktop-agent:bytecode": "node scripts/build-desktop-agent-bytecode.mjs",
     "build:docs": "pnpm --filter @robindone/dev-docs build",
     "build:web-remote-control:test": "pnpm --filter @robindone/web exec vite build --base=/remote/__test__/",
+    "build:web-remote-control:lan": "pnpm --filter @robindone/web exec vite build --base=/remote/v4/ && node scripts/stage-lan-remote-frontend.mjs",
     "build:web-share": "pnpm --filter @robindone/web-share build",
     "build:robindone": "node scripts/build-robindone.mjs",
     "build:bootstrap": "pnpm -r --filter \"./packages/*\" --filter \"!@robindone/desktop\" build && pnpm --filter @robindone/desktop build:no-runtime-assets",

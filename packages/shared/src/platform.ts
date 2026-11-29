@@ -27,7 +27,7 @@ import type {
   WebRemoteControlRendererActionRequest,
   WebRemoteControlRendererActionResult,
 } from "#src/web-remote-relay/index.js";
-import type { AppSettings, Locale } from "./protocol.js";
+import type { AppSettings, LanRemoteControlStatus, Locale } from "./protocol.js";
 import type {
   ArmsCustomEventPayload,
   RendererTelemetryEventPayload,
@@ -861,6 +861,12 @@ export interface IPlatformService {
 
   /** 订阅当前窗口 Web 远程控制状态变化；旧平台可不实现，UI 会保留轮询兜底 */
   onWebRemoteControlStatusChanged?(handler: (status: WebRemoteControlStatus) => void): () => void;
+
+  /** 查询 LAN 局域网远控服务器状态（桌面专用；正身 docs/web-remote-control/lan-remote-control.md） */
+  getLanRemoteControlStatus?(): Promise<LanRemoteControlStatus>;
+
+  /** 轮换 LAN 远控配对码并返回刷新后的状态（旧收藏链接立即失效） */
+  rotateLanRemoteControlPairingCode?(): Promise<LanRemoteControlStatus>;
 
   /** 释放当前窗口里已创建的远程 session */
   disposeRemoteSession(sessionId: string): Promise<void>;
