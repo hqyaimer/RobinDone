@@ -1,11 +1,11 @@
 version: 0.0.5
 files:
   - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-win-x64.exe
-    sha512: xshdx0DRgTbNOsKettsbF4maRDVF7klC80zAXZYkZx94oHnKqR1D/zlhaN5/0xeUaFY6UTH5js/otHN2hA+sGA==
-    size: 244691232
+    sha512: jDmLbRQd9mkDY0EYz76oJYyWhJJ9hAj61Pqu6+dk5W5gmhX0M3fzIlQb6rvHF4LXAe2WoqU2/OT0IhY5MuPl8A==
+    size: 244693140
 path: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-win-x64.exe
-sha512: xshdx0DRgTbNOsKettsbF4maRDVF7klC80zAXZYkZx94oHnKqR1D/zlhaN5/0xeUaFY6UTH5js/otHN2hA+sGA==
-releaseDate: '2026-11-29T11:18:26.140Z'
+sha512: jDmLbRQd9mkDY0EYz76oJYyWhJJ9hAj61Pqu6+dk5W5gmhX0M3fzIlQb6rvHF4LXAe2WoqU2/OT0IhY5MuPl8A==
+releaseDate: '2026-11-29T13:50:22.129Z'
 
 releaseNotes: |-
   # v0.0.5 更新说明

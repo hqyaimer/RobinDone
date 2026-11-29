@@ -1,21 +1,21 @@
 version: 0.0.5
 files:
   - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x86_64.AppImage
-    sha512: wkE2bD6hzFwBeJs6f5w0UP4L89jVcRGGAWfnp2OgW3ajF0OKSOe2YwH/pDLajCUBOofoe5U3Z9XABkE+y0+N8g==
-    size: 322731540
-    blockMapSize: 335400
+    sha512: +hRfTuRWAV4oniGhWF33U05MIb0Wect3rNCXq41Vm7S9Z6PskBIZl5tJjE67SscrnwfHpg8/3tIhrMRbhkW9QQ==
+    size: 322731058
+    blockMapSize: 334918
   - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-amd64.deb
-    sha512: 9E5ZAACRKqGL+N5oYEaWXbvZZK3IsbTZv3i5EQ5AGTWvgockDEMO1Zv34bP393KXMGl1bw1h4F590N1gEN1VgA==
-    size: 298031400
+    sha512: V4eF3uABERRQGiras1Qh2mlDIUWC9SOUegfHy1mJLpMiuyna1R1gRhP6M/M19Wcu5q6crbUrRelhKm6WiRspmg==
+    size: 298193964
   - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x86_64.rpm
-    sha512: RlOrKGfJnMQsFZ0qV3s45LKKvFKMaT6fJCl8c9hARhzOEZzOsUZz275Ho6V4cTK2lbWWkhI9Ne311dOA/ntxfw==
-    size: 247443059
+    sha512: 1s9gsza3g1mNaabHOH+YA9IaTQ9ZGV9FXJ5dscSzX4ffFZZjXa4lPEs+0eL8gwWqbeO5nQTuc8e9Z24Y6sP0Mw==
+    size: 247481147
   - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x64.pkg.tar.zst
-    sha512: ygm6aQkJjgW1zJCu+eMJrf+rr5clRVXD0IHmixaaIlzX2irXJsl4U9hCfgrDE7YOQZg5KIk70TMhbsvXPiAutQ==
-    size: 266378308
+    sha512: 3D2momDS/dW1jn02w9MvipjGVKWzBWiwndPojTyd4i8YnXM8zH2hEEICHhRO/nT7HLyzZLdtC8VkNrAr9LGM2Q==
+    size: 266521124
 path: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-linux-x86_64.AppImage
-sha512: wkE2bD6hzFwBeJs6f5w0UP4L89jVcRGGAWfnp2OgW3ajF0OKSOe2YwH/pDLajCUBOofoe5U3Z9XABkE+y0+N8g==
-releaseDate: '2026-11-29T11:22:20.826Z'
+sha512: +hRfTuRWAV4oniGhWF33U05MIb0Wect3rNCXq41Vm7S9Z6PskBIZl5tJjE67SscrnwfHpg8/3tIhrMRbhkW9QQ==
+releaseDate: '2026-11-29T13:49:10.141Z'
 
 releaseNotes: |-
   # v0.0.5 更新说明

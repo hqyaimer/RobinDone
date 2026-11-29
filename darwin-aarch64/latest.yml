@@ -1,14 +1,14 @@
 version: 0.0.5
 files:
   - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-mac-arm64.zip
-    sha512: VDt6L5bECn/TB4jpAAcGPsPUtIXhhKcoZHhh2RXQIKY5OC5Pk4X3PciBVak3Uu888In8ghOF1/Jgz35SZMYqJw==
-    size: 284663290
+    sha512: 3QFf9nbPsxSTnQrw9pgugoHNDl1wSYhYdwjd4J+1UsYtiZ9Xc9QPgc91+4ckGDKEylht92hHrrzgoNNJt6EG0g==
+    size: 284664028
   - url: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-mac-arm64.dmg
-    sha512: wEKhhTA1CYl7JLiGI3S5+DQcPqFove6biW7MinEpP3dKYXg4wUToVeMGDw44gIHLKOPR6sBsC0fUbvAIZAC6og==
-    size: 292252272
+    sha512: 9LM/TZhH7gdsjw92TEoUyEuBJRdw6yz5nZt8zDdclOqfmevTrdNNlD9QPyFRpR4w7kl6yCoN2DtsaPiXvXS3EQ==
+    size: 292236024
 path: https://github.com/hqyaimer/RobinDone/releases/download/v0.0.5/RobinDone-0.0.5-mac-arm64.zip
-sha512: VDt6L5bECn/TB4jpAAcGPsPUtIXhhKcoZHhh2RXQIKY5OC5Pk4X3PciBVak3Uu888In8ghOF1/Jgz35SZMYqJw==
-releaseDate: '2026-11-29T11:25:21.059Z'
+sha512: 3QFf9nbPsxSTnQrw9pgugoHNDl1wSYhYdwjd4J+1UsYtiZ9Xc9QPgc91+4ckGDKEylht92hHrrzgoNNJt6EG0g==
+releaseDate: '2026-11-29T13:48:00.239Z'
 minimumSystemVersion: 22.0.0
 
 releaseNotes: |-
